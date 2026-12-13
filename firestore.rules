@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Byt till era två e-postadresser (små bokstäver), samma som kontona i Authentication.
+    function member() {
+      return request.auth != null
+        && request.auth.token.email.lower() in ['daniel@exempel.se', 'sofie@exempel.se'];
+    }
+    // Gemensamt: budget, månader, gemensamma köp och deras bilder
+    match /config/{id}   { allow read, write: if member(); }
+    match /months/{id}   { allow read, write: if member(); }
+    match /receipts/{id} { allow read, write: if member(); }
+    match /images/{id}   { allow read, write: if member(); }
+    // Delade totalsummor av privata köp – var och en får bara skriva sin egen
+    match /ptotal/{id} {
+      allow read: if member();
+      allow create, update: if member() && request.resource.data.uid == request.auth.uid;
+      allow delete: if member() && resource.data.uid == request.auth.uid;
+    }
+    // Privat: bara ägaren kommer åt sina köp, bilder och inställningar
+    match /users/{uid}/{rest=**} {
+      allow read, write: if member() && request.auth.uid == uid;
+    }
+  }
+}

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Foffi-kassan</title>
+<meta name="theme-color" content="#f6f3ec">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Kassan">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><div class="hwrap">
+  <div class="brand"><small>Daniel &amp; Sofie</small>Foffi-kassan</div>
+  <div class="mswitch" id="mswitch"><button data-act="prev" aria-label="Föregående månad">‹</button><span id="mlabel"></span><button data-act="next" aria-label="Nästa månad">›</button></div>
+</div></header>
+<main id="view"><div class="spinner"></div></main>
+<nav class="tabs" id="tabs"></nav>
+<div class="scrim hidden" id="scrim"><div class="sheet" id="sheet"></div></div>
+<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="importfile" accept="application/json,.json" hidden>
+<div class="toast" id="toast"></div>
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
