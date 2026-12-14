@@ -185,19 +185,6 @@ function vOverview(){
   c.others.forEach(t=>{ h += `<div class="row"><div class="n">🔒 ${esc(t.name||'Den andras')} privata köp<div class="s">Bara totalen delas</div></div><div class="v">${kr(t.sum)}</div></div>`; });
   h += `<p class="note" style="margin:10px 0 0">Visar gemensamma köp${c.mine.length?' och dina privata':''}.${c.others.length?'':' Den andras privata köp räknas bara med om hen väljer att dela sin totalsumma.'}</p></div>`;
 
-  const snack = (c.byCat.godis||0)+(c.byCat.restaurang||0);
-  h += `<div class="card"><h2>Läckor</h2><div class="grid2">
-    <div class="stat"><div class="k">Småköp under ${SMALL} kr</div><div class="x">${kr(sum(c.small,r=>r.sum))}</div><div class="s note">${c.small.length} st</div></div>
-    <div class="stat"><div class="k">Godis, snacks, ute-mat</div><div class="x">${kr(snack)}</div><div class="s note">${c.spent?Math.round(snack/c.spent*100):0} % av köpen</div></div>
-    <div class="stat"><div class="k">Antal köp</div><div class="x">${c.rec.length}</div><div class="s note">snitt ${kr(c.rec.length?c.spent/c.rec.length:0)}</div></div>
-    <div class="stat"><div class="k">Ospårat (saknas)</div><div class="x ${c.leak>0?'neg':''}">${c.leak==null?'–':kr(c.leak)}</div><div class="s note">${c.leak==null?'Fyll i saldot vid månadsslut':(c.others.length?'pengar som försvunnit utan att skrivas in':'inkl. privata köp som inte delas')}</div></div>
-  </div>`;
-  if(aiOn()){
-    const a = S.aiTxt[S.month];
-    h += `<div style="margin-top:14px">${a?.text?`<div class="ai">${md2html(a.text)}</div>`:''}${a?.busy?'<div class="spinner"></div>':`<button class="btn ghost block" data-act="ai">${a?.text?'Analysera igen':'Låt Claude leta läckor den här månaden'}</button>`}</div>`;
-  }
-  h += `</div>`;
-
   if(c.rec.length){
     h += `<div class="card"><h2>Senaste utgifterna</h2>${[...c.rec].sort(byDate).slice(0,4).map(expRow).join('')}<button class="btn ghost block small" data-tab="kvitton" style="margin-top:8px">Alla utgifter</button></div>`;
   }
