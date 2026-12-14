@@ -48,8 +48,9 @@ let aiMod = null;
 const loadAI = async () => aiMod || (aiMod = await import('./ai.js'));
 
 /* ---------- State ---------- */
-const S = {db:null, auth:null, kind:null, user:null, authReady:false, loginErr:null, loginMsg:null, cfg:null, cfgSeen:false, months:{}, receipts:[], secrets:[], ptotals:[], me:null, uid:null, month:nowYM(), tab:location.hash.slice(1)||'oversikt', filter:'alla', rview:'kop', wq:'', dbErr:null, draft:null, aiTxt:{}, unsub:[]};
-if(!['oversikt','kvitton','manad','sparande','budget'].includes(S.tab)) S.tab='oversikt';
+const S = {db:null, auth:null, kind:null, user:null, authReady:false, loginErr:null, loginMsg:null, cfg:null, cfgSeen:false, months:{}, receipts:[], secrets:[], ptotals:[], me:null, uid:null, month:nowYM(), tab:location.hash.slice(1)||'oversikt', filter:'alla', rview:'kop', wq:'', dbErr:null, draft:null, aiTxt:{}, unsub:[], edit:false, settingsOpen:false, openOwner:{}};
+if(S.tab==='budget'){ S.tab='manad'; }
+if(!['oversikt','kvitton','manad','sparande'].includes(S.tab)) S.tab='oversikt';
 const cfg = () => S.cfg || EMPTY_CFG;
 
 /* ---------- Beräkningar ---------- */
@@ -84,7 +85,33 @@ const IC = {
   cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="4"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
 };
-const TABS = [['oversikt','Översikt'],['kvitton','Kvitton'],['manad','Månad'],['sparande','Sparande'],['budget','Budget']];
+const TABS = [['oversikt','Översikt'],['kvitton','Kvitton'],['manad','Månad'],['sparande','Sparande']];
+
+
+/* ---------- Jultema ---------- */
+const julPref = () => { try{ return localStorage.getItem('foffi.jul')||'auto'; }catch(_){ return 'auto'; } };
+const julSeason = () => { const d=new Date(), m=d.getMonth()+1, day=d.getDate(); return m===12 || (m===1 && day<=6); };
+const julOn = () => { const p=julPref(); return p==='on' || (p==='auto' && julSeason()); };
+function applyJul(){
+  const on = julOn();
+  document.body.classList.toggle('jul', on);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on?'#173d2c':'#f6f3ec');
+  let sn = document.getElementById('snow');
+  if(on && !sn){
+    sn = document.createElement('div'); sn.id='snow'; sn.setAttribute('aria-hidden','true');
+    let h=''; for(let i=0;i<22;i++){ const l=Math.random()*100, dur=9+Math.random()*12, del=-Math.random()*20, sz=6+Math.random()*9, dx=(Math.random()*60-30).toFixed(0);
+      h+=`<i style="left:${l.toFixed(1)}%;animation-duration:${dur.toFixed(1)}s;animation-delay:${del.toFixed(1)}s;font-size:${sz.toFixed(0)}px;--dx:${dx}px">❄</i>`; }
+    sn.innerHTML=h; document.body.appendChild(sn);
+  } else if(!on && sn) sn.remove();
+}
+function setJul(v){ try{ localStorage.setItem('foffi.jul',v); }catch(_){ } applyJul(); render(true); }
+function julChip(){
+  if(!julOn()) return '';
+  const d=new Date(); d.setHours(12,0,0,0); const y=d.getMonth()===0?d.getFullYear()-1:d.getFullYear();
+  const eve=new Date(y,11,24,12); const n=Math.round((eve-d)/864e5);
+  const t = n>1?`🎅 ${n} dagar kvar till julafton`: n===1?'🎅 I morgon är det julafton!': n===0?'🎄 God jul!': (d.getMonth()===11&&d.getDate()>=31)||d.getMonth()===0?'🎆 Gott nytt år!':'🎄 God jul!';
+  return `<div class="julchip">${t}</div>`;
+}
 
 /* ---------- Render ---------- */
 let pendingRender=false;
@@ -94,15 +121,16 @@ function render(force){
   const v = $('#view');
   if(!S.authReady){ $('#tabs').innerHTML=''; $('#mswitch').classList.add('hidden'); v.innerHTML='<div class="spinner"></div>'; return; }
   if(!S.user){ $('#tabs').innerHTML=''; $('#mswitch').classList.add('hidden'); v.innerHTML=vLogin(); return; }
-  $('#mswitch').classList.toggle('hidden', S.tab==='budget');
+  $('#mswitch').classList.toggle('hidden', S.tab==='manad' && S.edit);
   $('#mlabel').textContent = mLabel(S.month);
   $('#tabs').innerHTML = TABS.map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k?'on':''}">${IC[k]}${l}</button>`).join('');
   let h = '';
   if(S.kind==='demo') h += `<div class="banner info">Demoläge – datan sparas bara i den här webbläsaren. Testa som ${S.uid==='demo-sofie'?'<a href="?demo=daniel">Daniel</a>':'<a href="?demo=sofie">Sofie</a>'}.</div>`;
   if(S.dbErr) h += `<div class="banner">${esc(S.dbErr)}</div>`;
   if(!S.cfgSeen) { v.innerHTML = h+'<div class="spinner"></div>'; return; }
-  h += ({oversikt:vOverview, kvitton:vReceipts, manad:vMonth, sparande:vSavings, budget:vBudget})[S.tab]();
+  h += ({oversikt:vOverview, kvitton:vReceipts, manad:vMonth, sparande:vSavings})[S.tab]();
   v.innerHTML = h;
+  drawSettings();
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{ if(pendingRender) render(); },0));
 
@@ -127,13 +155,14 @@ function vOverview(){
   const chips = [];
   c.missingInc.forEach(i=>chips.push(`<button class="chip red" data-goto="manad">Fyll i ${esc(i.name)}</button>`));
   if(c.estCosts.length) chips.push(`<button class="chip" data-goto="manad">${c.estCosts.length} rörliga räkningar är uppskattade</button>`);
-  cfg().savings.filter(s=>!s.setup).forEach(s=>chips.push(`<button class="chip" data-goto="budget">${esc(s.name)}: ej uppsatt ännu</button>`));
+  cfg().savings.filter(s=>!s.setup).forEach(s=>chips.push(`<button class="chip" data-act="editbudget">${esc(s.name)}: ej uppsatt ännu</button>`));
   const leftCls = c.left<0?'neg':'';
   const tot = Math.max(c.income, c.fixed+c.savPlan+c.spent, 1);
   const seg = [[c.fixed,'#e9a27c','Fasta'],[c.savPlan,'#7fb7e6','Sparande'],[c.spent,'#f2d06b','Köp'],[Math.max(c.left,0),'#7cc79a','Kvar']];
   let h = '';
-  if(!S.cfg) h += `<div class="card" style="border:2px solid var(--amber)"><h2>Kom igång</h2><p class="note" style="margin-top:-4px">Kassan är tom. Har du en exportfil från gamla kassan kan du läsa in den, annars bygger du budgeten under Budget.</p><button class="btn" data-act="import">Läs in fil</button> <button class="btn ghost" data-goto="budget">Till Budget</button></div>`;
+  if(!S.cfg) h += `<div class="card" style="border:2px solid var(--amber)"><h2>Kom igång</h2><p class="note" style="margin-top:-4px">Kassan är tom. Har du en exportfil från gamla kassan kan du läsa in den, annars bygger du budgeten under Månad.</p><button class="btn" data-act="import">Läs in fil</button> <button class="btn ghost" data-act="editbudget">Bygg budget</button></div>`;
   if(S.uid && !S.me?.name) h += `<div class="card" style="border:2px solid var(--green)"><h2>Vem är du?</h2><p class="note" style="margin-top:-4px">Dina egna köp är privata – bara du ser dem. Gemensamma köp, räkningar och sparande ser ni båda.</p><div class="seg"><button data-iam="Daniel">Daniel</button><button data-iam="Sofie">Sofie</button></div></div>`;
+  h += julChip();
   h += `<div class="card hero">
     <div class="lbl">Kvar att röra sig med i ${esc(mLabel(S.month).split(' ')[0])}</div>
     ${c.missingInc.length?`<div class="big" style="font-size:28px">Fyll i lönerna</div><div class="sub" style="margin-bottom:6px">${c.missingInc.map(i=>esc(i.name)).join(' och ')} saknas för månaden – då räknas det ut vad som är kvar.</div>`:`<div class="big ${leftCls}">${kr(c.left)}</div>`}
@@ -191,7 +220,7 @@ function vReceipts(){
   h += `<div class="actions">
     <button class="btn" data-act="scan">${IC.cam}${aiOn()?'Skanna kvitto':'Fota kvitto'}</button>
     <button class="btn ghost" data-act="manual">${IC.plus}Köp utan kvitto</button></div>`;
-  if(!aiOn()) h += `<div class="note" style="margin-bottom:12px">Fotot sparas som kvitto och du skriver in varorna själv. Automatisk kvittoläsning kan slås på under Budget → Mina inställningar.</div>`;
+  if(!aiOn()) h += `<div class="note" style="margin-bottom:12px">Fotot sparas som kvitto och du skriver in varorna själv. Automatisk kvittoläsning kan slås på under ⚙️ Inställningar.</div>`;
   const used = CATS.filter(k=>c.byCat[k.id]);
   let rec = [...c.rec].sort(byDate);
   if(S.filter==='privat') rec = rec.filter(r=>r.priv);
@@ -228,47 +257,47 @@ function vWarranty(){
 }
 
 function vMonth(){
+  if(S.edit) return vBudgetEdit();
   const c = calc(S.month), md = c.md, prev = S.months[shiftM(S.month,-1)]||{};
-  let h = `<div class="card"><h2>Inkomster</h2>`;
+  let h = '';
+  // Inkomster
+  h += `<div class="card"><h2>Inkomster</h2>`;
   c.inc.forEach(i=>{ const p = prev.inc?.[i.id];
-    h += `<div class="field"><label>${esc(i.name)}<span class="s">${i.monthly?(p!=null?'Förra månaden '+kr(p):'Fylls i varje månad'):'Fast belopp '+kr(i.amount)}</span></label>
+    h += `<div class="field"><label>${esc(i.name)}<span class="s">${i.monthly?(p!=null?'Förra månaden '+kr(p):'Fylls i varje månad'):'Fast belopp'}</span></label>
     <input class="amt" inputmode="decimal" data-m="inc.${esc(i.id)}" value="${md.inc?.[i.id]??''}" placeholder="${i.monthly?(p??'0'):i.amount}"></div>`; });
   h += `<div class="totrow"><span>Summa</span><span class="num">${kr(c.income)}</span></div></div>`;
 
-  const varC = c.costs.filter(x=>x.variable), fixC = c.costs.filter(x=>!x.variable);
+  // Räkningar per person (rörliga fylls i, fasta visas)
   const owners = [...new Set(c.costs.map(x=>x.owner||'Gemensamt'))];
-  const maxO = Math.max(1,...owners.map(o=>sum(c.costs.filter(x=>(x.owner||'Gemensamt')===o),x=>x.val)));
-  h += `<div class="card"><h2>Utgifter per person</h2>`;
+  h += `<div class="card"><h2>Räkningar</h2><p class="note" style="margin-top:-4px">Rörliga fyller du i när fakturan kommer – tomt betyder budgeterat belopp.</p>`;
   owners.forEach(o=>{
-    const xs = c.costs.filter(x=>(x.owner||'Gemensamt')===o), tot = sum(xs,x=>x.val), vr = xs.filter(x=>x.variable);
+    const xs = c.costs.filter(x=>(x.owner||'Gemensamt')===o), tot = sum(xs,x=>x.val);
     const inc = c.inc.find(i=>i.monthly && i.name.toLowerCase().includes(o.toLowerCase()));
     const pct = inc && inc.val ? Math.round(tot/inc.val*100) : null;
-    h += `<div class="catbar" style="margin:14px 0"><div class="top"><b>${esc(o)}</b><span class="num"><b>${kr(tot)}</b>${pct!=null?` <span class="note" style="font-size:12px">${pct} % av lönen</span>`:''}</span></div>
-      <div class="track"><div class="fill" style="width:${tot/maxO*100}%;background:${o==='Sofie'?'#d6457f':o==='Daniel'?'#2f6fa8':'#8b928d'}"></div></div>
-      <div class="note" style="margin-top:5px">${xs.length} räkningar${vr.length?` · varav rörliga ${kr(sum(vr,x=>x.val))} (${vr.map(x=>esc(x.name)+(x.est?' – uppskattad':'')).join(', ')})`:''}</div></div>`;
+    const open = S.openOwner[o];
+    const vr = xs.filter(x=>x.variable), fx = xs.filter(x=>!x.variable);
+    h += `<h3 style="display:flex;justify-content:space-between;color:var(--ink)"><span>${esc(o)}</span><span class="num">${kr(tot)}${pct!=null?` <span class="note" style="font-weight:500;text-transform:none;letter-spacing:0">· ${pct} % av lönen</span>`:''}</span></h3>`;
+    vr.forEach(x=>{ const p=prev.var?.[x.id];
+      h += `<div class="field"><label>${esc(x.name)}<span class="s">Budget ${kr(x.amount)}${p!=null?' · förra '+kr(p):''}</span></label>
+      <input class="amt" inputmode="decimal" data-m="var.${esc(x.id)}" value="${md.var?.[x.id]??''}" placeholder="${x.amount}"></div>`; });
+    if(fx.length) h += `<button class="row" data-owner-toggle="${esc(o)}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;text-align:left;padding:10px 0"><span class="n">${fx.length} fasta räkningar <span class="s">${open?'▲ dölj':'▼ visa'}</span></span><span class="v">${kr(sum(fx,x=>x.val))}</span></button>`;
+    if(open) fx.forEach(x=>{ h += `<div class="row" style="padding-left:10px"><div class="n">${esc(x.name)}</div><div class="v" style="font-weight:500">${kr(x.val)}</div></div>`; });
   });
-  h += `<div class="totrow" style="border-top:1px solid var(--line)"><span>Totalt räkningar</span><span class="num">${kr(c.fixed)}</span></div>
-    <p class="note" style="margin:0">Privata köp räknas inte in här – de syns bara för var och en.</p></div>`;
-  h += `<div class="card"><h2>Rörliga räkningar</h2><p class="note" style="margin-top:-4px">Fyll i när fakturan kommer. Tomt = budgeterat belopp används.</p>`;
-  varC.forEach(x=>{ const p=prev.var?.[x.id];
-    h += `<div class="field"><label>${esc(x.name)} <span class="badge ok">${esc(x.owner||'')}</span><span class="s">Budget ${kr(x.amount)}${p!=null?' · förra '+kr(p):''}</span></label>
-    <input class="amt" inputmode="decimal" data-m="var.${esc(x.id)}" value="${md.var?.[x.id]??''}" placeholder="${x.amount}"></div>`; });
-  if(!varC.length) h += `<div class="note">Inga rörliga räkningar. Markera räkningar som rörliga under Budget.</div>`;
-  h += `</div>`;
+  h += `<div class="totrow" style="border-top:2px solid var(--ink);margin-top:8px"><span>Totalt räkningar</span><span class="num">${kr(c.fixed)}</span></div></div>`;
 
-  h += `<div class="card"><h2>Sparande denna månad</h2><p class="note" style="margin-top:-4px">Bocka i när överföringen faktiskt är gjord.</p>`;
+  // Sparande
+  h += `<div class="card"><h2>Sparande</h2><p class="note" style="margin-top:-4px">Bocka i när överföringen faktiskt är gjord.</p>`;
   c.sav.forEach(s=>{ h += `<div class="field"><label>${esc(s.name)}${s.setup?'':'<span class="badge">ej uppsatt</span>'}<span class="s">${kr(s.amount)}</span></label>
     <label class="check" style="flex:none"><input type="checkbox" data-m="sav.${esc(s.id)}" ${s.done?'checked':''}>Överfört</label></div>`; });
   h += `<div class="totrow"><span>Överfört</span><span class="num">${kr(c.savDone)} av ${kr(c.savPlan)}</span></div></div>`;
 
+  // Månadsavslut
   h += `<div class="card"><h2>Månadsavslut</h2>
-    <div class="field"><label>Kvar på kontot dagen före nästa lön<span class="s">Vi räknar som att månaden startade på 0 kr. Förväntat kvar: ${kr(c.expectedEnd)}</span></label>
+    <div class="field"><label>Kvar på kontot dagen före nästa lön<span class="s">Förväntat kvar: ${kr(c.expectedEnd)}</span></label>
     <input class="amt" inputmode="decimal" data-m="endBalance" value="${md.endBalance??''}" placeholder="0"></div>
     ${c.leak!=null?`<div class="totrow"><span>${c.leak>0?'Ospårat – har läckt ut':'Bättre än väntat'}</span><span class="num ${c.leak>0?'neg':'pos'}">${kr(Math.abs(c.leak))}</span></div>`:''}
   </div>`;
-
-  h += `<div class="card"><h2>Fasta räkningar</h2>${fixC.map(x=>`<div class="row"><div class="n">${esc(x.name)} <span class="s">${esc(x.owner||'')}</span></div><div class="v">${kr(x.val)}</div></div>`).join('')}
-  <div class="totrow"><span>Summa fasta + rörliga räkningar</span><span class="num">${kr(c.fixed)}</span></div><p class="note">Ändra fasta belopp under Budget.</p></div>`;
+  h += `<button class="btn ghost block" data-act="editbudget">✏️ Ändra budgeten (belopp, räkningar, sparande, kategoritak)</button>`;
   return h;
 }
 
@@ -289,26 +318,18 @@ function vSavings(){
   return h;
 }
 
-function vBudget(){
+function vBudgetEdit(){
   if(!S.draft) S.draft = JSON.parse(JSON.stringify(cfg()));
   const d = S.draft;
   const owners = [...new Set(d.costs.map(x=>x.owner||'Gemensamt'))];
-  let h = '';
-  const key = aiKey();
-  h += `<div class="card"><h2>Mina inställningar</h2><p class="note" style="margin-top:-4px">Gäller bara dig. Den andra ser aldrig dina privata köp.</p>
-    <div class="field"><label>Jag är</label><div class="seg" style="flex:1">${['Daniel','Sofie'].map(n=>`<button data-iam="${n}" class="${S.me?.name===n?'on':''}">${n}</button>`).join('')}</div></div>
-    <div class="field"><label>Dela totalsumman av mina privata köp<span class="s">Den andra ser då bara en summa per månad, aldrig vad eller var. Gör hushållets kalkyl komplett.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>
-    <div class="field" style="display:block"><label>Automatisk kvittoläsning (valfritt)<span class="s">${key?'På i den här telefonen. Kvittobilder skickas till Claude (Anthropic) för att läsas av.':'Av. Kräver en egen API-nyckel från console.anthropic.com. Nyckeln sparas bara i den här telefonen och delas inte med den andra.'}</span></label>
-      <div style="display:flex;gap:8px;margin-top:8px">${key?`<input class="txt" value="••••••••${esc(key.slice(-4))}" disabled><button class="btn ghost small" data-act="aikeyoff">Stäng av</button>`:`<input class="txt" id="aikey" type="password" autocomplete="off" placeholder="sk-ant-…"><button class="btn small" data-act="aikeyon">Slå på</button>`}</div></div>
-    <div class="field"><label>Inloggad som<span class="s">${esc(S.user?.email||'')}</span></label><button class="btn ghost small" data-act="logout">Logga ut</button></div></div>`;
-  h += `<p class="note">Grundbudgeten som varje månad utgår från. Ändringar gäller alla månader som inte har egna värden.</p>`;
+  let h = `<div class="card" style="border:2px solid var(--green)"><h2>Ändra budgeten</h2><p class="note" style="margin:-4px 0 0">Grundbeloppen som varje månad utgår från. Gäller alla månader som inte har egna värden.</p></div>`;
   h += `<div class="card"><h2>Inkomster</h2>${d.incomes.map((i,k)=>`<div class="field"><label><input class="txt" data-b="incomes.${k}.name" value="${esc(i.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="incomes.${k}.monthly" ${i.monthly?'checked':''}>Varierar – fylls i varje månad</label></label>
     ${i.monthly?'':`<input class="amt" inputmode="decimal" data-b="incomes.${k}.amount" value="${i.amount??''}">`}<button class="x" data-del="incomes.${k}">×</button></div>`).join('')}
     <button class="btn ghost small" data-add="incomes">+ Inkomst</button></div>`;
   const groups = owners.length?owners:['Daniel','Sofie'];
   groups.forEach(o=>{
     const rows = d.costs.map((x,k)=>({x,k})).filter(r=>(r.x.owner||'Gemensamt')===o);
-    h += `<div class="card"><h2>Pengar ut – ${esc(o)}</h2>${rows.map(({x,k})=>`<div class="field"><label><input class="txt" data-b="costs.${k}.name" value="${esc(x.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="costs.${k}.variable" ${x.variable?'checked':''}>Rörlig</label></label>
+    h += `<div class="card"><h2>Räkningar – ${esc(o)}</h2>${rows.map(({x,k})=>`<div class="field"><label><input class="txt" data-b="costs.${k}.name" value="${esc(x.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="costs.${k}.variable" ${x.variable?'checked':''}>Rörlig</label></label>
       <input class="amt" inputmode="decimal" data-b="costs.${k}.amount" value="${x.amount??''}"><button class="x" data-del="costs.${k}">×</button></div>`).join('')}
       <div class="totrow"><span>Summa</span><span class="num">${kr(sum(rows,r=>r.x.amount))}</span></div>
       <button class="btn ghost small" data-add="costs" data-owner="${esc(o)}">+ Rad</button></div>`;
@@ -316,13 +337,22 @@ function vBudget(){
   h += `<div class="card"><h2>Sparande</h2>${d.savings.map((s,k)=>`<div class="field"><label><input class="txt" data-b="savings.${k}.name" value="${esc(s.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="savings.${k}.setup" ${s.setup?'checked':''}>Autogiro uppsatt</label></label>
     <input class="amt" inputmode="decimal" data-b="savings.${k}.amount" value="${s.amount??''}"><button class="x" data-del="savings.${k}">×</button></div>`).join('')}
     <button class="btn ghost small" data-add="savings">+ Sparande</button></div>`;
-  h += `<div class="card"><h2>Budget för köp per kategori</h2><p class="note" style="margin-top:-4px">Valfritt tak per månad – visas som streck i översikten.</p>${CATS.map(k=>`<div class="field"><label><span class="dot" style="background:${k.color}"></span>${esc(k.name)}</label><input class="amt" inputmode="decimal" data-b="catBudgets.${k.id}" value="${d.catBudgets?.[k.id]??''}" placeholder="–"></div>`).join('')}</div>`;
-  const tf = sum(d.costs,x=>x.amount), ts = sum(d.savings,s=>s.amount), tc = sum(Object.values(d.catBudgets||{}));
-  h += `<div class="card"><div class="row"><div class="n">Räkningar</div><div class="v">${kr(tf)}</div></div><div class="row"><div class="n">Sparande</div><div class="v">${kr(ts)}</div></div><div class="row"><div class="n">Kategoritak</div><div class="v">${kr(tc)}</div></div></div>`;
-  h += `<div style="display:flex;gap:10px;margin-bottom:14px"><button class="btn block" data-act="savecfg">Spara budget</button><button class="btn ghost" data-act="resetcfg">Ångra</button></div>`;
-  h += `<div class="card"><h2>Data</h2><p class="note" style="margin-top:-4px">Säkerhetskopia av budget, månader och gemensamma köp (inte bilder eller någons privata köp).</p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost small" data-act="export">Exportera</button><button class="btn ghost small" data-act="import">Läs in fil</button></div></div>`;
+  h += `<div class="card"><h2>Tak för köp per kategori</h2><p class="note" style="margin-top:-4px">Valfritt – visas som streck i översikten.</p>${CATS.map(k=>`<div class="field"><label><span class="dot" style="background:${k.color}"></span>${esc(k.name)}</label><input class="amt" inputmode="decimal" data-b="catBudgets.${k.id}" value="${d.catBudgets?.[k.id]??''}" placeholder="–"></div>`).join('')}</div>`;
+  h += `<div style="display:flex;gap:10px;position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:4"><button class="btn block" data-act="savecfg">Spara budget</button><button class="btn ghost" data-act="resetcfg">Avbryt</button></div>`;
   return h;
+}
+
+function drawSettings(){
+  if(!S.settingsOpen) return;
+  const key = aiKey(), jt = julPref();
+  $('#sheet').innerHTML = `<div class="head"><h2>Inställningar</h2><button class="x" data-act="closesettings" aria-label="Stäng">×</button></div>
+    <div class="field"><label>Jag är</label><div class="seg" style="flex:1">${['Daniel','Sofie'].map(n=>`<button data-iam="${n}" class="${S.me?.name===n?'on':''}">${n}</button>`).join('')}</div></div>
+    <div class="field"><label>Dela totalsumman av mina privata köp<span class="s">Den andra ser då bara en summa per månad, aldrig vad eller var.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>
+    <div class="field"><label>🎄 Jultema<span class="s">Automatiskt 1 dec – 6 jan</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['on','På'],['off','Av']].map(([v,l])=>`<button data-jul="${v}" class="${jt===v?'on':''}">${l}</button>`).join('')}</div></div>
+    <div class="field" style="display:block"><label>Automatisk kvittoläsning (valfritt)<span class="s">${key?'På i den här telefonen. Kvittobilder skickas till Claude (Anthropic) för att läsas av.':'Av. Kräver en egen API-nyckel från console.anthropic.com. Sparas bara i den här telefonen.'}</span></label>
+      <div style="display:flex;gap:8px;margin-top:8px">${key?`<input class="txt" value="••••••••${esc(key.slice(-4))}" disabled><button class="btn ghost small" data-act="aikeyoff">Stäng av</button>`:`<input class="txt" id="aikey" type="password" autocomplete="off" placeholder="sk-ant-…"><button class="btn small" data-act="aikeyon">Slå på</button>`}</div></div>
+    <div class="field"><label>Säkerhetskopia<span class="s">Budget, månader och gemensamma köp</span></label><button class="btn ghost small" data-act="export">Exportera</button><button class="btn ghost small" data-act="import">Läs in</button></div>
+    <div class="field"><label>Inloggad som<span class="s">${esc(S.user?.email||'')}</span></label><button class="btn ghost small" data-act="logout">Logga ut</button></div>`;
 }
 
 function md2html(t){
@@ -355,9 +385,11 @@ document.addEventListener('submit', async e=>{
   catch(err){ S.loginErr = /invalid|wrong|not-found|credential/.test(err.code||'') ? 'Fel e-post eller lösenord.' : err.code==='auth/too-many-requests' ? 'För många försök. Vänta en stund.' : 'Kunde inte logga in ('+(err.code||err.message)+').'; render(true); }
 });
 document.addEventListener('click', async e=>{
-  const t = e.target.closest('[data-vis],[data-iam],[data-rview],[data-tab],[data-act],[data-goto],[data-open],[data-filter],[data-del],[data-add],[data-irm],[data-zoom]');
+  const t = e.target.closest('[data-jul],[data-owner-toggle],[data-vis],[data-iam],[data-rview],[data-tab],[data-act],[data-goto],[data-open],[data-filter],[data-del],[data-add],[data-irm],[data-zoom]');
   if(!t) { if(e.target.id==='scrim') closeSheet(); return; }
-  if(t.dataset.tab||t.dataset.goto){ S.tab=t.dataset.tab||t.dataset.goto; try{history.replaceState(null,'','#'+S.tab)}catch(_){ } window.scrollTo(0,0); render(true); return; }
+  if(t.dataset.jul){ setJul(t.dataset.jul); drawSettings(); return; }
+  if(t.dataset.ownerToggle){ const o=t.dataset.ownerToggle; S.openOwner[o]=!S.openOwner[o]; render(true); return; }
+  if(t.dataset.tab||t.dataset.goto){ S.tab=t.dataset.tab||t.dataset.goto; S.edit=false; try{history.replaceState(null,'','#'+S.tab)}catch(_){ } window.scrollTo(0,0); render(true); return; }
   if(t.dataset.rview){ S.rview=t.dataset.rview; render(true); return; }
   if(t.dataset.filter){ S.filter=t.dataset.filter; render(true); return; }
   if(t.dataset.open){ const s=S.secrets.find(r=>r.id===t.dataset.open); openReceipt(s?{...s,priv:true}:S.receipts.find(r=>r.id===t.dataset.open)); return; }
@@ -378,14 +410,17 @@ document.addEventListener('click', async e=>{
   else if(a==='confirmdel'){ ED.confirmDel=true; drawEditor(); }
   else if(a==='rescan') parseReceipt();
   else if(a==='savecfg') saveCfg();
-  else if(a==='resetcfg'){ S.draft=null; render(true); }
+  else if(a==='resetcfg'){ S.draft=null; S.edit=false; window.scrollTo(0,0); render(true); }
+  else if(a==='editbudget'){ S.edit=true; S.draft=null; S.tab='manad'; try{history.replaceState(null,'','#manad')}catch(_){ } window.scrollTo(0,0); render(true); }
+  else if(a==='settings'){ S.settingsOpen=true; $('#scrim').classList.remove('hidden'); document.body.style.overflow='hidden'; drawSettings(); }
+  else if(a==='closesettings') closeSheet();
   else if(a==='ai') runAI();
   else if(a==='aikeyon'){ const v=($('#aikey')?.value||'').trim(); if(!/^sk-ant-/.test(v)){ toast('Det ser inte ut som en Anthropic-nyckel (börjar med sk-ant-)'); return; } localStorage.setItem(AIKEY,v); toast('Kvittoläsning påslagen i den här telefonen'); render(true); }
   else if(a==='aikeyoff'){ localStorage.removeItem(AIKEY); toast('Kvittoläsning avstängd'); render(true); }
-  else if(a==='logout'){ await S.auth.signOut(); }
+  else if(a==='logout'){ closeSheet(); await S.auth.signOut(); }
   else if(a==='forgot'){ const email=$('#lemail')?.value.trim(); if(!email){ S.loginErr='Skriv in din e-post först.'; render(true); return; } try{ await S.auth.reset(email); S.loginErr=null; S.loginMsg='Om kontot finns har ett mejl skickats till '+email+' med en länk för att välja nytt lösenord.'; }catch(err){ S.loginErr='Kunde inte skicka mejlet ('+(err.code||err.message)+').'; } render(true); }
   else if(a==='export') exportData();
-  else if(a==='import') $('#importfile').click();
+  else if(a==='import'){ closeSheet(); $('#importfile').click(); }
 });
 document.addEventListener('input', e=>{
   const t=e.target;
@@ -430,7 +465,7 @@ async function loadImage(ed){
 }
 function defVis(){ try{ return localStorage.getItem('kassan.vis')||'private'; }catch(_){ return 'private'; } }
 function openReceipt(r){ if(!r) return; newEditor(r); if(!ED.items.length){ ED.items.push({name:r.store||'',amount:r.sum,cat:'ovrigt'}); drawEditor(); } }
-function closeSheet(){ $('#scrim').classList.add('hidden'); document.body.style.overflow=''; if(ED?.preview) URL.revokeObjectURL(ED.preview); ED=null; }
+function closeSheet(){ S.settingsOpen=false; $('#scrim').classList.add('hidden'); document.body.style.overflow=''; if(ED?.preview) URL.revokeObjectURL(ED.preview); ED=null; }
 function catSelect(val, attr){ return `<select ${attr}>${CATS.map(c=>`<option value="${c.id}" ${c.id===val?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`; }
 function drawEditor(){
   if(!ED) return;
@@ -589,7 +624,7 @@ async function saveCfg(){
   const d = JSON.parse(JSON.stringify(S.draft));
   d.incomes.forEach(i=>{ i.name=i.name||'Inkomst'; if(i.amount===undefined) delete i.amount; }); d.costs=d.costs.filter(x=>x.name||x.amount); d.savings=d.savings.filter(x=>x.name||x.amount);
   d.startMonth = d.startMonth || nowYM();
-  try{ await write(S.db.doc('config/budget').set(d)); S.draft=null; toast('Budgeten sparad'); render(true); }
+  try{ await write(S.db.doc('config/budget').set(d)); S.draft=null; S.edit=false; window.scrollTo(0,0); toast('Budgeten sparad'); render(true); }
   catch(e){ toast('Kunde inte spara: '+(e.message||e.code)); }
 }
 
@@ -654,6 +689,7 @@ function listen(){
 }
 
 async function start(){
+  applyJul();
   render(true);
   const qs = new URLSearchParams(location.search);
   const demo = qs.get('demo');

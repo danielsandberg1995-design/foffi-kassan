@@ -122,3 +122,37 @@ select{padding:8px;border:1px solid var(--line);border-radius:10px;background:#f
 .login p{text-align:center}
 .login input.txt{margin-bottom:10px;padding:12px}
 .linkbtn{border:0;background:none;color:var(--green);font-weight:600;cursor:pointer;padding:8px;text-decoration:underline}
+
+.gear{border:0;background:var(--card);border:1px solid var(--line);width:40px;height:40px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--ink);flex-shrink:0}
+.gear svg{width:20px;height:20px}
+.mswitch.hidden{display:none}
+.julchip{display:none}
+/* ---------- Jultema ---------- */
+body.jul{--bg:#f4efe6;--card:#fffdf8;--green:#1f6b45;--green-soft:#e1efe5;--red:#b8322a;--red-soft:#f9e1dc;--line:#e8dccb}
+body.jul header{background:rgba(23,61,44,.96);border-bottom:3px solid #b8322a}
+body.jul .brand{color:#fbf6ec}
+body.jul .brand small{color:#e9c46a}
+body.jul .julhat::before{content:"🎄 "}
+body.jul .mswitch,body.jul .gear{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);color:#fbf6ec}
+body.jul .mswitch button{color:#fbf6ec}
+body.jul .mswitch button:hover{background:rgba(255,255,255,.12)}
+body.jul .hero{background:linear-gradient(140deg,#173d2c 0%,#1f5a3d 60%,#7d1f1a 140%);position:relative;overflow:hidden}
+body.jul .hero::after{content:"✦  ❄  ✦";position:absolute;right:14px;top:10px;color:#e9c46a;opacity:.55;font-size:14px;letter-spacing:4px}
+body.jul nav.tabs button.on{color:#b8322a;background:#f9e1dc}
+body.jul .btn{background:#b8322a}
+body.jul .btn.ghost{background:var(--card);color:var(--ink)}
+body.jul .btn.danger{background:var(--red-soft);color:var(--red)}
+body.jul h2::after{content:"";display:block;width:34px;height:3px;border-radius:2px;margin-top:6px;background:repeating-linear-gradient(90deg,#b8322a 0 8px,#fffdf8 8px 11px,#1f6b45 11px 19px,#fffdf8 19px 22px)}
+body.jul .sheet h2::after,body.jul .login h1::after{display:none}
+body.jul .julchip{display:block;text-align:center;font-weight:600;font-size:14px;color:#7d1f1a;background:#fbecd0;border:1px dashed #e0b25a;border-radius:12px;padding:8px 10px;margin-bottom:14px}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:3;overflow:hidden}
+#snow i{position:absolute;top:-20px;color:#fff;text-shadow:0 0 3px rgba(40,70,55,.45);font-style:normal;opacity:.85;animation:fall linear infinite}
+@keyframes fall{to{transform:translate(var(--dx),105vh) rotate(200deg)}}
+@media (prefers-reduced-motion:reduce){#snow{display:none}}
+.brand{white-space:nowrap;min-width:0;font-size:18px}
+.hwrap{gap:8px}
+.mswitch span{min-width:100px;font-size:14px}
+.mswitch button{width:30px}
+.btn svg{width:20px;height:20px;flex-shrink:0}
+.btn.small{white-space:nowrap}
+@media(max-width:370px){.brand small{display:none}.mswitch span{min-width:86px;font-size:13px}}
