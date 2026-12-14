@@ -48,7 +48,7 @@ let aiMod = null;
 const loadAI = async () => aiMod || (aiMod = await import('./ai.js'));
 
 /* ---------- State ---------- */
-const S = {db:null, auth:null, kind:null, user:null, authReady:false, loginErr:null, loginMsg:null, cfg:null, cfgSeen:false, months:{}, receipts:[], secrets:[], ptotals:[], me:null, uid:null, month:nowYM(), tab:location.hash.slice(1)||'oversikt', filter:'alla', rview:'kop', wq:'', dbErr:null, draft:null, aiTxt:{}, unsub:[], edit:false, settingsOpen:false, openOwner:{}};
+const S = {db:null, auth:null, kind:null, user:null, authReady:false, loginErr:null, loginMsg:null, cfg:null, cfgSeen:false, months:{}, receipts:[], secrets:[], ptotals:[], me:null, uid:null, month:nowYM(), tab:location.hash.slice(1)||'oversikt', filter:'alla', rview:'kop', wq:'', dbErr:null, draft:null, aiTxt:{}, unsub:[], qa:{amount:null,cat:(()=>{try{return localStorage.getItem('foffi.lastcat')||'mat'}catch(_){return 'mat'}})(),desc:'',date:null,vis:(()=>{try{return localStorage.getItem('kassan.vis')||'private'}catch(_){return 'private'}})()}, edit:false, settingsOpen:false, openOwner:{}};
 if(S.tab==='budget'){ S.tab='manad'; }
 if(!['oversikt','kvitton','manad','sparande'].includes(S.tab)) S.tab='oversikt';
 const cfg = () => S.cfg || EMPTY_CFG;
@@ -85,7 +85,7 @@ const IC = {
   cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="4"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
 };
-const TABS = [['oversikt','Översikt'],['kvitton','Kvitton'],['manad','Månad'],['sparande','Sparande']];
+const TABS = [['oversikt','Översikt'],['kvitton','Utgifter'],['manad','Månad'],['sparande','Sparande']];
 
 
 /* ---------- Jultema ---------- */
@@ -174,7 +174,7 @@ function vOverview(){
 
   const cats = Object.entries(c.byCat).filter(([,v])=>v).sort((a,b)=>b[1]-a[1]);
   h += `<div class="card"><h2>Vart pengarna går</h2>`;
-  if(!cats.length) h += `<div class="empty">Inga köp registrerade ännu i ${esc(mLabel(S.month))}.<br><br><button class="btn" data-act="manual">${IC.plus} Lägg in första köpet</button></div>`;
+  if(!cats.length) h += `<div class="empty">Inga köp registrerade ännu i ${esc(mLabel(S.month))}.<br><br><button class="btn" data-tab="kvitton">${IC.plus} Lägg in första utgiften</button></div>`;
   else {
     const max = Math.max(1,...cats.map(x=>Math.max(x[1], cb[x[0]]||0)));
     cats.forEach(([id,v])=>{ const cat=CAT[id]||CAT.ovrigt, b=cb[id];
@@ -190,7 +190,7 @@ function vOverview(){
     <div class="stat"><div class="k">Småköp under ${SMALL} kr</div><div class="x">${kr(sum(c.small,r=>r.sum))}</div><div class="s note">${c.small.length} st</div></div>
     <div class="stat"><div class="k">Godis, snacks, ute-mat</div><div class="x">${kr(snack)}</div><div class="s note">${c.spent?Math.round(snack/c.spent*100):0} % av köpen</div></div>
     <div class="stat"><div class="k">Antal köp</div><div class="x">${c.rec.length}</div><div class="s note">snitt ${kr(c.rec.length?c.spent/c.rec.length:0)}</div></div>
-    <div class="stat"><div class="k">Ospårat (saknas)</div><div class="x ${c.leak>0?'neg':''}">${c.leak==null?'–':kr(c.leak)}</div><div class="s note">${c.leak==null?'Fyll i saldot vid månadsslut':(c.others.length?'pengar som försvunnit utan kvitto':'inkl. privata köp som inte delas')}</div></div>
+    <div class="stat"><div class="k">Ospårat (saknas)</div><div class="x ${c.leak>0?'neg':''}">${c.leak==null?'–':kr(c.leak)}</div><div class="s note">${c.leak==null?'Fyll i saldot vid månadsslut':(c.others.length?'pengar som försvunnit utan att skrivas in':'inkl. privata köp som inte delas')}</div></div>
   </div>`;
   if(aiOn()){
     const a = S.aiTxt[S.month];
@@ -199,7 +199,7 @@ function vOverview(){
   h += `</div>`;
 
   if(c.rec.length){
-    h += `<div class="card"><h2>Senaste köpen</h2>${[...c.rec].sort(byDate).slice(0,4).map(recRow).join('')}<button class="btn ghost block small" data-tab="kvitton" style="margin-top:8px">Alla kvitton</button></div>`;
+    h += `<div class="card"><h2>Senaste utgifterna</h2>${[...c.rec].sort(byDate).slice(0,4).map(expRow).join('')}<button class="btn ghost block small" data-tab="kvitton" style="margin-top:8px">Alla utgifter</button></div>`;
   }
   return h;
 }
@@ -214,26 +214,51 @@ function recRow(r){
 }
 
 function vReceipts(){
-  const c = calc(S.month);
-  let h = `<div class="seg" style="margin-bottom:14px"><button data-rview="kop" class="${S.rview==='kop'?'on':''}">Köp</button><button data-rview="garanti" class="${S.rview==='garanti'?'on':''}">🛡️ Garantier</button></div>`;
-  if(S.rview==='garanti') return h + vWarranty();
-  h += `<div class="actions">
-    <button class="btn" data-act="scan">${IC.cam}${aiOn()?'Skanna kvitto':'Fota kvitto'}</button>
-    <button class="btn ghost" data-act="manual">${IC.plus}Köp utan kvitto</button></div>`;
-  if(!aiOn()) h += `<div class="note" style="margin-bottom:12px">Fotot sparas som kvitto och du skriver in varorna själv. Automatisk kvittoläsning kan slås på under ⚙️ Inställningar.</div>`;
+  const c = calc(S.month), q = S.qa;
+  let h = `<form class="card" id="qaform"><h2>Ny utgift</h2>
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
+      <input class="amt qa-amt" id="qa-amt" inputmode="decimal" placeholder="0" value="${esc(q.amount??'')}" aria-label="Belopp" autocomplete="off"><span style="font-weight:700;font-size:18px">kr</span>
+    </div>
+    ${catSelect(q.cat,'id="qa-cat" aria-label="Kategori" style="width:100%;margin-bottom:10px"')}
+    <input class="txt" id="qa-desc" placeholder="Vad/var? (valfritt, t.ex. ICA)" value="${esc(q.desc||'')}" style="margin-bottom:10px" autocomplete="off">
+    <div class="seg" style="margin-bottom:10px"><button type="button" data-qavis="private" class="${q.vis==='private'?'on':''}">🔒 Bara jag</button><button type="button" data-qavis="shared" class="${q.vis==='shared'?'on':''}">👥 Gemensamt</button></div>
+    <div class="field" style="border:0;padding:0 0 12px"><label class="note">Datum</label><input class="txt" type="date" id="qa-date" value="${esc(q.date||today())}" style="max-width:60%"></div>
+    <button class="btn block" type="submit">Lägg till</button>
+  </form>`;
+  const sharedSum = sum(c.shared,r=>r.sum), mineSum = sum(c.mine,r=>r.sum);
+  h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0">Utgifter i ${esc(mLabel(S.month).split(' ')[0])}</h2><span class="num" style="font-family:Fraunces,serif;font-size:24px;font-weight:700">${kr(c.spent)}</span></div>
+    <div class="note" style="margin-top:6px">👥 Gemensamt ${kr(sharedSum)} · 🔒 Mina ${kr(mineSum)}${c.others.map(t=>` · ${esc(t.name||'Den andra')} ${kr(t.sum)}`).join('')} · ${c.rec.length} st</div>`;
   const used = CATS.filter(k=>c.byCat[k.id]);
   let rec = [...c.rec].sort(byDate);
-  if(S.filter==='privat') rec = rec.filter(r=>r.priv);
-  else if(S.filter==='gemensamt') rec = rec.filter(r=>!r.priv);
-  else if(S.filter!=='alla') rec = rec.filter(r=>(r.items||[]).some(i=>i.cat===S.filter));
-  h += `<div class="card">`;
-  if(used.length) h += `<div class="filter"><button data-filter="alla" class="${S.filter==='alla'?'on':''}">Alla</button>${c.mine.length?`<button data-filter="privat" class="${S.filter==='privat'?'on':''}">🔒 Mina ${kr(sum(c.mine,r=>r.sum))}</button><button data-filter="gemensamt" class="${S.filter==='gemensamt'?'on':''}">👥 Gemensamma ${kr(sum(c.shared,r=>r.sum))}</button>`:''}${used.map(k=>`<button data-filter="${k.id}" class="${S.filter===k.id?'on':''}"><span class="dot" style="background:${k.color}"></span>${esc(k.name)} ${kr(c.byCat[k.id])}</button>`).join('')}</div>`;
-  if(!rec.length && !c.rec.length) h += `<div class="empty">Inga kvitton i ${esc(mLabel(S.month))} ännu.<br>Fota kvittot direkt efter köpet – sen kan du slänga det.</div>`;
+  if(S.filter!=='alla') rec = rec.filter(r=>(r.items||[]).some(i=>i.cat===S.filter));
+  if(used.length>1) h += `<div class="filter" style="margin-top:12px"><button data-filter="alla" class="${S.filter==='alla'?'on':''}">Alla</button>${used.map(k=>`<button data-filter="${k.id}" class="${S.filter===k.id?'on':''}"><span class="dot" style="background:${k.color}"></span>${esc(k.name)} ${kr(c.byCat[k.id])}</button>`).join('')}</div>`;
+  if(!c.rec.length) h += `<div class="empty">Inga utgifter i ${esc(mLabel(S.month))} ännu.</div>`;
   let lastDay=null;
-  rec.forEach(r=>{ if(r.date!==lastDay){ lastDay=r.date; h+=`<div class="day">${esc(r.date?dLabel(r.date):'Utan datum')}</div>`; } h+=recRow(r); });
-  if(S.filter==='alla') c.others.forEach(t=>{ h += `<div class="rec" style="cursor:default"><div class="thumb">🔒</div><div class="n"><b>${esc(t.name||'Den andras')} privata köp</b><span class="s note">Bara totalen delas</span></div><div class="v">${kr(t.sum)}</div></div>`; });
+  rec.forEach(r=>{ if(r.date!==lastDay){ lastDay=r.date; h+=`<div class="day">${esc(r.date?dLabel(r.date):'Utan datum')}</div>`; } h+=expRow(r); });
   h += `</div>`;
   return h;
+}
+function expRow(r){
+  const items = r.items||[], cats=[...new Set(items.map(i=>i.cat))], cat = CAT[cats[0]]||CAT.ovrigt;
+  const names = items.filter(i=>i.amount>0).map(i=>i.name).filter(Boolean);
+  const title = r.store || names[0] || cat.name;
+  const sub = [cats.length>1?`${cats.length} kategorier`:cat.name, r.store&&names.length?names.slice(0,2).join(', ')+(names.length>2?` +${names.length-2}`:''):''].filter(Boolean).join(' · ');
+  return `<div class="rec" data-open="${esc(r.id)}"><span class="dot" style="background:${cat.color};margin:0;width:12px;height:12px;flex-shrink:0"></span>
+    <div class="n"><b>${r.priv?'🔒 ':''}${esc(title)}${r.imgId?' 📷':''}</b><span class="s note">${esc(sub)}</span></div><div class="v">${kr(r.sum)}</div></div>`;
+}
+async function quickAdd(){
+  const q=S.qa, amount=num($('#qa-amt')?.value), cat=$('#qa-cat')?.value||'ovrigt', desc=($('#qa-desc')?.value||'').trim(), date=$('#qa-date')?.value||today();
+  if(!amount){ toast('Skriv ett belopp'); $('#qa-amt')?.focus(); return; }
+  const id = Date.now().toString(36)+uid(), isPriv = q.vis==='private';
+  const doc = {store:desc, date, month:date.slice(0,7), total:null, payer:S.me?.name||'', items:[{name:desc||CAT[cat].name, amount, cat}], sum:Math.round(amount*100)/100, imgId:null, createdAt:Date.now(), updatedAt:Date.now()};
+  try{
+    if(isPriv){ await write(S.db.doc(`users/${S.uid}/receipts/${id}`).set(doc)); S.secrets=[...S.secrets.filter(r=>r.id!==id),{id,...doc}]; await syncTotals([doc.month]); }
+    else await write(S.db.doc('receipts/'+id).set(doc));
+    S.qa = {...q, amount:null, desc:'', cat, date:null};
+    try{ localStorage.setItem('foffi.lastcat',cat); }catch(_){ }
+    if(doc.month!==S.month) S.month=doc.month;
+    toast(`${kr(amount)} ${isPriv?'(bara du)':'(gemensamt)'} tillagt`); render(true);
+  }catch(e){ toast('Kunde inte spara: '+(e.message||e.code)); }
 }
 
 function vWarranty(){
@@ -349,8 +374,6 @@ function drawSettings(){
     <div class="field"><label>Jag är</label><div class="seg" style="flex:1">${['Daniel','Sofie'].map(n=>`<button data-iam="${n}" class="${S.me?.name===n?'on':''}">${n}</button>`).join('')}</div></div>
     <div class="field"><label>Dela totalsumman av mina privata köp<span class="s">Den andra ser då bara en summa per månad, aldrig vad eller var.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>
     <div class="field"><label>🎄 Jultema<span class="s">Automatiskt 1 dec – 6 jan</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['on','På'],['off','Av']].map(([v,l])=>`<button data-jul="${v}" class="${jt===v?'on':''}">${l}</button>`).join('')}</div></div>
-    <div class="field" style="display:block"><label>Automatisk kvittoläsning (valfritt)<span class="s">${key?'På i den här telefonen. Kvittobilder skickas till Claude (Anthropic) för att läsas av.':'Av. Kräver en egen API-nyckel från console.anthropic.com. Sparas bara i den här telefonen.'}</span></label>
-      <div style="display:flex;gap:8px;margin-top:8px">${key?`<input class="txt" value="••••••••${esc(key.slice(-4))}" disabled><button class="btn ghost small" data-act="aikeyoff">Stäng av</button>`:`<input class="txt" id="aikey" type="password" autocomplete="off" placeholder="sk-ant-…"><button class="btn small" data-act="aikeyon">Slå på</button>`}</div></div>
     <div class="field"><label>Säkerhetskopia<span class="s">Budget, månader och gemensamma köp</span></label><button class="btn ghost small" data-act="export">Exportera</button><button class="btn ghost small" data-act="import">Läs in</button></div>
     <div class="field"><label>Inloggad som<span class="s">${esc(S.user?.email||'')}</span></label><button class="btn ghost small" data-act="logout">Logga ut</button></div>`;
 }
@@ -376,6 +399,7 @@ function setMonth(m, path, val){
 
 /* ---------- Events ---------- */
 document.addEventListener('submit', async e=>{
+  if(e.target.id==='qaform'){ e.preventDefault(); quickAdd(); return; }
   if(e.target.id!=='loginform') return;
   e.preventDefault();
   const email=$('#lemail').value.trim(), pw=$('#lpw').value;
@@ -385,7 +409,7 @@ document.addEventListener('submit', async e=>{
   catch(err){ S.loginErr = /invalid|wrong|not-found|credential/.test(err.code||'') ? 'Fel e-post eller lösenord.' : err.code==='auth/too-many-requests' ? 'För många försök. Vänta en stund.' : 'Kunde inte logga in ('+(err.code||err.message)+').'; render(true); }
 });
 document.addEventListener('click', async e=>{
-  const t = e.target.closest('[data-jul],[data-owner-toggle],[data-vis],[data-iam],[data-rview],[data-tab],[data-act],[data-goto],[data-open],[data-filter],[data-del],[data-add],[data-irm],[data-zoom]');
+  const t = e.target.closest('[data-qavis],[data-jul],[data-owner-toggle],[data-vis],[data-iam],[data-rview],[data-tab],[data-act],[data-goto],[data-open],[data-filter],[data-del],[data-add],[data-irm],[data-zoom]');
   if(!t) { if(e.target.id==='scrim') closeSheet(); return; }
   if(t.dataset.jul){ setJul(t.dataset.jul); drawSettings(); return; }
   if(t.dataset.ownerToggle){ const o=t.dataset.ownerToggle; S.openOwner[o]=!S.openOwner[o]; render(true); return; }
@@ -395,6 +419,7 @@ document.addEventListener('click', async e=>{
   if(t.dataset.open){ const s=S.secrets.find(r=>r.id===t.dataset.open); openReceipt(s?{...s,priv:true}:S.receipts.find(r=>r.id===t.dataset.open)); return; }
   if(t.dataset.del){ const [a,k]=t.dataset.del.split('.'); S.draft[a].splice(+k,1); render(true); return; }
   if(t.dataset.add){ const a=t.dataset.add; const o={id:uid(),name:'',amount:0}; if(a==='costs'){o.owner=t.dataset.owner||'Daniel';o.variable=false;} if(a==='savings')o.setup=false; if(a==='incomes'){o.monthly=true; delete o.amount;} S.draft[a].push(o); render(true); return; }
+  if(t.dataset.qavis){ S.qa.vis=t.dataset.qavis; try{localStorage.setItem('kassan.vis',S.qa.vis)}catch(_){ } document.querySelectorAll('[data-qavis]').forEach(b=>b.classList.toggle('on',b.dataset.qavis===S.qa.vis)); return; }
   if(t.dataset.vis){ ED.vis=t.dataset.vis; try{localStorage.setItem('kassan.vis',ED.vis)}catch(_){ } drawEditor(); return; }
   if(t.dataset.iam){ saveMe({name:t.dataset.iam}); return; }
   if(t.dataset.irm!=null){ ED.items.splice(+t.dataset.irm,1); drawEditor(); return; }
@@ -424,6 +449,7 @@ document.addEventListener('click', async e=>{
 });
 document.addEventListener('input', e=>{
   const t=e.target;
+  if(t.id&&t.id.startsWith('qa-')){ const f={'qa-amt':'amount','qa-cat':'cat','qa-desc':'desc','qa-date':'date'}[t.id]; if(f) S.qa[f]=t.value; return; }
   if(t.dataset.m){ pendingRender=true; const p=t.dataset.m; const v = t.type==='checkbox' ? (t.checked||null) : num(t.value); setMonth(S.month,p,v); if(t.type==='checkbox') render(true); }
   else if(t.dataset.b){ const parts=t.dataset.b.split('.'); const o=S.draft; if(parts[0]==='catBudgets'){ S.draft.catBudgets=S.draft.catBudgets||{}; const v=num(t.value); if(v==null) delete S.draft.catBudgets[parts[1]]; else S.draft.catBudgets[parts[1]]=v; return; }
     const it=o[parts[0]][+parts[1]], f=parts[2]; it[f] = t.type==='checkbox'?t.checked:(f==='name'?t.value:num(t.value)); if(t.type==='checkbox') render(true); }
@@ -470,7 +496,7 @@ function catSelect(val, attr){ return `<select ${attr}>${CATS.map(c=>`<option va
 function drawEditor(){
   if(!ED) return;
   const img = ED.preview || ED.imgSrc || null;
-  let h = `<div class="head"><h2>${ED.id?'Kvitto':'Nytt köp'}</h2><button class="x" data-act="close" aria-label="Stäng">×</button></div>`;
+  let h = `<div class="head"><h2>${ED.id?'Utgift':'Ny utgift'}</h2><button class="x" data-act="close" aria-label="Stäng">×</button></div>`;
   if(img) h += `<img class="receipt-img" data-zoom src="${esc(img)}" alt="Kvitto" title="Tryck för att visa hela kvittot">`;
   else if(ED.imgId) h += `<div class="note" style="text-align:center;margin-bottom:10px">Hämtar kvittobilden…</div>`;
   if(ED.err) h += `<div class="banner">${esc(ED.err)}</div>`;
@@ -479,15 +505,15 @@ function drawEditor(){
     <div class="field"><label>Datum</label><input class="txt" style="max-width:60%" type="date" data-i="h.date" value="${esc(ED.date)}"></div>
     <div style="padding:10px 0"><div class="seg"><button data-vis="private" class="${ED.vis==='private'?'on':''}">🔒 Bara jag</button><button data-vis="shared" class="${ED.vis==='shared'?'on':''}">👥 Gemensamt</button></div>
     <div class="note" style="margin-top:6px">${ED.vis==='private'?(S.me?.shareTotal?'Bara du ser köpet. Den andra ser bara din totalsumma för månaden.':'Bara du ser köpet. Ingenting delas.'):'Ni ser båda köpet – t.ex. mat till familjen, barnen, hemmet.'}</div></div>
-    <div class="field"><label>🛡️ Garanti<span class="s">Spara kvittot som garantibevis och välj tid per vara</span></label><input type="checkbox" data-hw style="width:22px;height:22px;accent-color:var(--green)" ${ED.hasW?'checked':''}></div>
-    <h3>Varor</h3>`;
+    ${ED.hasW?`<div class="field"><label>🛡️ Garanti<span class="s">Spara kvittot som garantibevis och välj tid per vara</span></label><input type="checkbox" data-hw style="width:22px;height:22px;accent-color:var(--green)" ${ED.hasW?'checked':''}></div>`:''}
+    <h3>Rader</h3>`;
   if(ED.items.length>1) h += `<div class="field"><label class="note">Sätt alla rader till</label>${catSelect('', 'data-i="all.cat"').replace('<select','<select style="max-width:55%"').replace('>','><option value="" selected disabled>Välj…</option>')}</div>`;
   ED.items.forEach((it,k)=>{ h += `<div class="item"><input class="txt" data-i="${k}.name" value="${esc(it.name)}" placeholder="Vara"><input class="amt" inputmode="decimal" data-i="${k}.amount" value="${it.amount??''}" placeholder="kr"><button class="del" data-irm="${k}" aria-label="Ta bort rad">×</button>${catSelect(it.cat,`data-i="${k}.cat" style="border-left:5px solid ${(CAT[it.cat]||CAT.ovrigt).color}"`)}${ED.hasW?`<select data-i="${k}.warranty" style="grid-column:1 / span 3;font-size:14px;padding:6px;border-left:5px solid ${it.warranty>0?'var(--green)':'var(--line)'}"><option value="0">Ingen garanti</option>${W_OPTS.map(([v,l])=>`<option value="${v}" ${Number(it.warranty)===v?'selected':''}>🛡️ Garanti ${l}</option>`).join('')}</select>`:''}</div>`; });
   if(!ED.items.length) h += `<p class="note">Lägg till minst en vara – eller en rad med totalsumman, t.ex. "Mat 642 kr".</p>`;
   h += `<button class="btn ghost small" data-act="additem" style="margin-top:10px">+ Vara</button>
     <div id="edtot"></div>
-    <div style="display:flex;gap:10px;margin-top:16px"><button class="btn block" data-act="saverec">Spara</button>${ED.blob&&aiOn()?'<button class="btn ghost" data-act="rescan">Läs om</button>':''}</div>`;
-  if(ED.id) h += ED.confirmDel ? `<button class="btn danger block" data-act="delrec" style="margin-top:10px">Ja, radera kvittot och bilden</button>` : `<button class="btn ghost block small" data-act="confirmdel" style="margin-top:10px;color:var(--red)">Radera</button>`;
+    <div style="display:flex;gap:10px;margin-top:16px"><button class="btn block" data-act="saverec">Spara</button></div>`;
+  if(ED.id) h += ED.confirmDel ? `<button class="btn danger block" data-act="delrec" style="margin-top:10px">Ja, radera utgiften</button>` : `<button class="btn ghost block small" data-act="confirmdel" style="margin-top:10px;color:var(--red)">Radera</button>`;
   $('#sheet').innerHTML = h; updEdTotals();
 }
 function updEdTotals(){
@@ -584,7 +610,7 @@ async function saveReceipt(){
       if(ed.wasPriv){ write(S.db.doc(`users/${S.uid}/receipts/${id}`).delete()).catch(()=>{}); S.secrets = S.secrets.filter(r=>r.id!==id); }
     }
     await syncTotals([doc.month, ed.oldMonth].filter(Boolean));
-    const m = doc.month; closeSheet(); toast(isPriv?'Sparat – bara du ser köpet':'Sparat – kvittot kan slängas'); if(m!==S.month){ S.month=m; } render(true);
+    const m = doc.month; closeSheet(); toast(isPriv?'Sparat – bara du ser den':'Sparat'); if(m!==S.month){ S.month=m; } render(true);
   }catch(e){ if(ED!==ed) return; ed.busy=null; ed.err = 'Kunde inte spara: '+(e.message||e.code); drawEditor(); }
 }
 async function deleteReceipt(){

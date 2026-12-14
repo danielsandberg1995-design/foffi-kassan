@@ -156,3 +156,4 @@ body.jul .julchip{display:block;text-align:center;font-weight:600;font-size:14px
 .btn svg{width:20px;height:20px;flex-shrink:0}
 .btn.small{white-space:nowrap}
 @media(max-width:370px){.brand small{display:none}.mswitch span{min-width:86px;font-size:13px}}
+input.qa-amt{width:100%;min-width:0;flex:1;font-size:30px;font-weight:700;padding:10px 14px;text-align:left}
