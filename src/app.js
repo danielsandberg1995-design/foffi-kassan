@@ -727,6 +727,16 @@ async function start(){
 }
 start();
 
-if('serviceWorker' in navigator && location.protocol==='https:' ){
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(reg=>{
+    const check = ()=>reg.update().catch(()=>{});
+    document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') check(); });
+  }).catch(()=>{});
+  // Ny version installerad → ladda om en gång (utom mitt i en inmatning)
+  let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange', ()=>{
+    if(reloaded) return; reloaded=true;
+    const busy = ED || S.edit || (document.activeElement && document.activeElement.matches && document.activeElement.matches('input,select'));
+    if(!busy) location.reload();
+  });
 }

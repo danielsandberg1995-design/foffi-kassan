@@ -15,4 +15,6 @@ const shell = ['./', ...files.map(f => './' + path.relative(out, f)).filter(f =>
 const version = Date.now().toString(36);
 fs.writeFileSync(path.join(out, 'sw.js'), fs.readFileSync('sw.template.js', 'utf8').replace('__VERSION__', version).replace('__FILES__', JSON.stringify(shell)));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
+const idx = path.join(out, 'index.html');
+fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace('href="app.css"', 'href="app.css?v=' + version + '"').replace('src="app.js"', 'src="app.js?v=' + version + '"').replace('src="config.js"', 'src="config.js?v=' + version + '"'));
 console.log('built', version, files.length, 'files');
