@@ -1,5 +1,5 @@
 // Service worker: appskalet fungerar offline. Datan synkas av Firebase själv.
-const VERSION = 'mxomd72n';
+const VERSION = 'mxomjmfs';
 const CACHE = 'foffi-' + VERSION;
 const SHELL = ["./","./app.css","./app.js","./chunks/chunk-6DHFEWGX.js","./chunks/chunk-ISWPALFV.js","./chunks/chunk-PUM6ZUB5.js","./chunks/chunk-Y2DNMRPB.js","./chunks/index.esm-JZLRLQAJ.js","./chunks/index.esm-TL4UH6YI.js","./chunks/index.esm-XWMO7OBR.js","./chunks/node.browser-6LDTGH3G.js","./chunks/node.browser-ZAH4DMHD.js","./icons/apple-touch-icon.png","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./index.html","./manifest.webmanifest"];
 self.addEventListener('install', e => {

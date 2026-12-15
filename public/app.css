@@ -157,3 +157,5 @@ body.jul .julchip{display:block;text-align:center;font-weight:600;font-size:14px
 .btn.small{white-space:nowrap}
 @media(max-width:370px){.brand small{display:none}.mswitch span{min-width:86px;font-size:13px}}
 input.qa-amt{width:100%;min-width:0;flex:1;font-size:30px;font-weight:700;padding:10px 14px;text-align:left}
+body.hidenum input.amt{color:transparent!important;text-shadow:0 0 10px rgba(31,42,36,.6)}
+body.hidenum input.amt::placeholder{color:transparent}

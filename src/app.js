@@ -26,7 +26,8 @@ const AIKEY = 'foffi.anthropicKey';
 /* ---------- Hjälpare ---------- */
 const $ = s=>document.querySelector(s);
 const nf = new Intl.NumberFormat('sv-SE',{maximumFractionDigits:0});
-const kr = n => (n==null||isNaN(n)) ? '–' : nf.format(Math.round(n)).replace(/−/,'-')+' kr';
+const hideNums = () => { try{ return localStorage.getItem('foffi.hide')==='1'; }catch(_){ return false; } };
+const kr = n => (n==null||isNaN(n)) ? '–' : hideNums() ? '••• kr' : nf.format(Math.round(n)).replace(/−/,'-')+' kr';
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => { if(v===''||v==null) return null; const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.')); return isNaN(n)?null:n; };
 const sum = (a,f=x=>x) => a.reduce((s,x)=>s+(Number(f(x))||0),0);
@@ -285,7 +286,7 @@ function vMonth(){
   owners.forEach(o=>{
     const xs = c.costs.filter(x=>(x.owner||'Gemensamt')===o), tot = sum(xs,x=>x.val);
     const inc = c.inc.find(i=>i.monthly && i.name.toLowerCase().includes(o.toLowerCase()));
-    const pct = inc && inc.val ? Math.round(tot/inc.val*100) : null;
+    const pct = inc && inc.val && !hideNums() ? Math.round(tot/inc.val*100) : null;
     const open = S.openOwner[o];
     const vr = xs.filter(x=>x.variable), fx = xs.filter(x=>!x.variable);
     h += `<h3 style="display:flex;justify-content:space-between;color:var(--ink)"><span>${esc(o)}</span><span class="num">${kr(tot)}${pct!=null?` <span class="note" style="font-weight:500;text-transform:none;letter-spacing:0">· ${pct} % av lönen</span>`:''}</span></h3>`;
@@ -360,6 +361,7 @@ function drawSettings(){
   $('#sheet').innerHTML = `<div class="head"><h2>Inställningar</h2><button class="x" data-act="closesettings" aria-label="Stäng">×</button></div>
     <div class="field"><label>Jag är</label><div class="seg" style="flex:1">${['Daniel','Sofie'].map(n=>`<button data-iam="${n}" class="${S.me?.name===n?'on':''}">${n}</button>`).join('')}</div></div>
     <div class="field"><label>Dela totalsumman av mina privata köp<span class="s">Den andra ser då bara en summa per månad, aldrig vad eller var.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>
+    <div class="field"><label>🙈 Dölj alla siffror<span class="s">När du visar appen för någon. Gäller bara den här telefonen.</span></label><input type="checkbox" data-hide style="width:22px;height:22px;accent-color:var(--green)" ${hideNums()?'checked':''}></div>
     <div class="field"><label>🎄 Jultema<span class="s">Automatiskt 1 dec – 6 jan</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['on','På'],['off','Av']].map(([v,l])=>`<button data-jul="${v}" class="${jt===v?'on':''}">${l}</button>`).join('')}</div></div>
     <div class="field"><label>Säkerhetskopia<span class="s">Budget, månader och gemensamma köp</span></label><button class="btn ghost small" data-act="export">Exportera</button><button class="btn ghost small" data-act="import">Läs in</button></div>
     <div class="field"><label>Inloggad som<span class="s">${esc(S.user?.email||'')}</span></label><button class="btn ghost small" data-act="logout">Logga ut</button></div>`;
@@ -443,6 +445,7 @@ document.addEventListener('input', e=>{
   else if(t.dataset.wq!=null){ S.wq=t.value; const pos=t.selectionStart; render(true); const n=document.querySelector('[data-wq]'); if(n){ n.focus(); try{n.setSelectionRange(pos,pos)}catch(_){} } }
   else if(t.dataset.hw!=null && ED){ ED.hasW=t.checked; if(t.checked && !ED.items.some(i=>i.warranty>0)){ const c=ED.items.find(i=>['elektronik','hem','sport','bil','klader'].includes(i.cat))||ED.items[0]; if(c) c.warranty=36; } drawEditor(); }
   else if(t.dataset.share!=null){ saveMe({shareTotal:t.checked}); }
+  else if(t.dataset.hide!=null){ try{ localStorage.setItem('foffi.hide', t.checked?'1':'0'); }catch(_){ } document.body.classList.toggle('hidenum', t.checked); render(true); }
   else if(t.dataset.i && t.tagName!=='SELECT'){ const [k,f]=t.dataset.i.split('.'); if(k==='h'){ ED[f]= f==='total'?num(t.value):t.value; } else { ED.items[+k][f] = f==='amount'?num(t.value):t.value; } updEdTotals(); }
 });
 document.addEventListener('change', e=>{
@@ -703,6 +706,7 @@ function listen(){
 
 async function start(){
   applyJul();
+  document.body.classList.toggle('hidenum', hideNums());
   render(true);
   const qs = new URLSearchParams(location.search);
   const demo = qs.get('demo');
