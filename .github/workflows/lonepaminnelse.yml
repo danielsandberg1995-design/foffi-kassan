@@ -1,0 +1,38 @@
+name: Påminnelse om lönen
+
+# Den 23:e varje månad. GitHub kör schemat i UTC, så det körs flera gånger
+# och skriptet skickar bara en gång, från kl 11 svensk tid (både sommar- och vintertid).
+on:
+  schedule:
+    - cron: '17 9,10,12,15 23 * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Skicka en testnotis till alla telefoner nu'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency: lonepaminnelse
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: push
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: push/package-lock.json
+      - run: npm ci --omit=dev
+      - run: node send.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.test && 'test' || 'schedule' }}

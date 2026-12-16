@@ -338,11 +338,75 @@ function drawSettings(){
     <div class="field"><label>Jag är</label><div class="seg" style="flex:1">${['Daniel','Sofie'].map(n=>`<button data-iam="${n}" class="${S.me?.name===n?'on':''}">${n}</button>`).join('')}</div></div>
     <div class="field"><label>Dela summan av mina privata utgifter<span class="s">Den andra ser bara en summa per månad, aldrig vad eller var.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>
     <div class="field"><label>Dölj belopp<span class="s">När du visar appen för någon. Gäller bara den här telefonen.</span></label><input type="checkbox" data-hide style="width:22px;height:22px;accent-color:var(--green)" ${hideNums()?'checked':''}></div>
+    ${pushRow()}
     <div class="field"><label>Utseende<span class="s">Auto följer telefonens inställning</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['light','Ljust'],['dark','Mörkt']].map(([v,l])=>`<button data-theme="${v}" class="${themePref()===v?'on':''}">${l}</button>`).join('')}</div></div>
     <div class="field"><label>Jultema<span class="s">Automatiskt 1 december till 6 januari</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['on','På'],['off','Av']].map(([v,l])=>`<button data-jul="${v}" class="${jt===v?'on':''}">${l}</button>`).join('')}</div></div>
     <div class="field"><label>Säkerhetskopia<span class="s">Budget, månader och gemensamma utgifter</span></label><button class="btn ghost small" data-act="export">Exportera</button><button class="btn ghost small" data-act="import">Läs in</button></div>
     <div class="field"><label>Inloggad som<span class="s">${esc(S.user?.email||'')}</span></label><button class="btn ghost small" data-act="logout">Logga ut</button></div>`;
 }
+
+/* ---------- Notiser (påminnelse om lönen) ---------- */
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone===true;
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushId = () => { try{ return localStorage.getItem('foffi.pushId')||''; }catch(_){ return ''; } };
+let pushBusy = false;
+function pushRow(){
+  const lbl = 'Påminnelse om lönen';
+  let sub = 'Den 23:e kl 11, om din lön för nästa månad inte är inlagd', ctl = '';
+  if(isIOS() && !standalone()) sub = 'Öppna appen från hemskärmen för att kunna slå på den.';
+  else if(!pushOK()) sub = 'Stöds inte i den här webbläsaren.';
+  else if(Notification.permission==='denied') sub = 'Notiser är blockerade för appen i telefonens inställningar.';
+  else if(pushBusy) ctl = '<span class="s">Vänta…</span>';
+  else { const on = Notification.permission==='granted' && !!pushId(); ctl = `<button class="btn ghost small" data-act="${on?'pushoff':'pushon'}">${on?'Stäng av':'Slå på'}</button>`; }
+  return `<div class="field"><label>${lbl}<span class="s">${sub}</span></label>${ctl}</div>`;
+}
+const b64u = s => { const b = atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from(b, c=>c.charCodeAt(0)); };
+async function pushOn(){
+  // requestPermission först, direkt i klicket (krav i iOS)
+  const perm = await Notification.requestPermission();
+  if(perm!=='granted'){ drawSettings(); toast('Notiser tilläts inte'); return; }
+  pushBusy = true; drawSettings();
+  try{
+    const conf = await S.db.doc('config/push').get();
+    if(!conf?.publicKey){ toast('Notiserna är inte färdiginställda än'); return; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if(sub){ try{ await sub.unsubscribe(); }catch(_){ } }
+    sub = await Promise.race([reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64u(conf.publicKey)}), sleep(20000).then(()=>{ throw new Error('timeout'); })]);
+    const j = sub.toJSON();
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(j.endpoint)));
+    const id = [...h.slice(0,12)].map(x=>x.toString(16).padStart(2,'0')).join('');
+    const old = pushId();
+    if(old && old!==id){ try{ await S.db.doc(`users/${S.uid}/push/${old}`).delete(); }catch(_){ } }
+    await write(S.db.doc(`users/${S.uid}/push/${id}`).set({endpoint:j.endpoint, keys:j.keys, name:S.me?.name||'', createdAt:Date.now()}));
+    localStorage.setItem('foffi.pushId', id);
+    toast('Påminnelsen är påslagen i den här telefonen');
+  }catch(e){ console.error(e); toast('Kunde inte slå på notiser'); }
+  finally{ pushBusy = false; drawSettings(); }
+}
+async function pushOff(){
+  pushBusy = true; drawSettings();
+  try{
+    const id = pushId();
+    if(id) await write(S.db.doc(`users/${S.uid}/push/${id}`).delete());
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if(sub) await sub.unsubscribe();
+    localStorage.removeItem('foffi.pushId');
+    toast('Påminnelsen är avstängd');
+  }catch(e){ toast('Kunde inte stänga av'); }
+  finally{ pushBusy = false; drawSettings(); }
+}
+// Tryck på en notis: öppna rätt månad
+function gotoFromUrl(u){
+  try{ const x = new URL(u, location.href), m = x.searchParams.get('m'), tab = x.hash.slice(1);
+    if(m && /^\d{4}-\d{2}$/.test(m)) S.month = m;
+    if(tab) S.tab = tab;
+    S.edit = false;
+  }catch(_){ }
+}
+{ const m = new URLSearchParams(location.search).get('m'); if(m){ gotoFromUrl(location.href); const q=new URLSearchParams(location.search); q.delete('m'); try{ history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash); }catch(_){ } } }
+navigator.serviceWorker?.addEventListener('message', e=>{ if(e.data?.goto){ gotoFromUrl(e.data.goto); window.scrollTo(0,0); render(true); } });
 
 function md2html(t){
   return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').split(/\n{2,}/).map(p=>'<p>'+p.replace(/\n/g,'<br>')+'</p>').join('');
@@ -406,6 +470,8 @@ document.addEventListener('click', async e=>{
   else if(a==='editbudget'){ S.edit=true; S.draft=null; S.tab='manad'; try{history.replaceState(null,'','#manad')}catch(_){ } window.scrollTo(0,0); render(true); }
   else if(a==='settings'){ S.settingsOpen=true; $('#scrim').classList.remove('hidden'); document.body.style.overflow='hidden'; drawSettings(); }
   else if(a==='closesettings') closeSheet();
+  else if(a==='pushon') pushOn();
+  else if(a==='pushoff') pushOff();
   else if(a==='ai') runAI();
   else if(a==='aikeyon'){ const v=($('#aikey')?.value||'').trim(); if(!/^sk-ant-/.test(v)){ toast('Det ser inte ut som en Anthropic-nyckel (börjar med sk-ant-)'); return; } localStorage.setItem(AIKEY,v); toast('Kvittoläsning påslagen i den här telefonen'); render(true); }
   else if(a==='aikeyoff'){ localStorage.removeItem(AIKEY); toast('Kvittoläsning avstängd'); render(true); }
