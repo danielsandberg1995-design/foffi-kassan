@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Foffi-kassan</title>
-<meta name="theme-color" content="#f6f3ec">
+<meta name="theme-color" content="#f3f3f0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -12,9 +12,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=mxpu3kcc">
+<link rel="stylesheet" href="app.css?v=mxpubm23">
 </head>
 <body>
+<script>try{var t=localStorage.getItem('foffi.theme')||'auto';if(t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))document.body.classList.add('dark')}catch(e){}</script>
 <header><div class="hwrap">
   <div class="brand">Foffi-kassan</div>
   <div class="mswitch" id="mswitch"><button data-act="prev" aria-label="Föregående månad">‹</button><span id="mlabel"></span><button data-act="next" aria-label="Nästa månad">›</button></div>
@@ -26,7 +27,7 @@
 <input type="file" id="file" accept="image/*" hidden>
 <input type="file" id="importfile" accept="application/json,.json" hidden>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=mxpu3kcc"></script>
-<script type="module" src="app.js?v=mxpu3kcc"></script>
+<script src="config.js?v=mxpubm23"></script>
+<script type="module" src="app.js?v=mxpubm23"></script>
 </body>
 </html>

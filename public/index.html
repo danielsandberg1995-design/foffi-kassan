@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Foffi-kassan</title>
-<meta name="theme-color" content="#f6f3ec">
+<meta name="theme-color" content="#f3f3f0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<script>try{var t=localStorage.getItem('foffi.theme')||'auto';if(t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))document.body.classList.add('dark')}catch(e){}</script>
 <header><div class="hwrap">
   <div class="brand">Foffi-kassan</div>
   <div class="mswitch" id="mswitch"><button data-act="prev" aria-label="Föregående månad">‹</button><span id="mlabel"></span><button data-act="next" aria-label="Nästa månad">›</button></div>

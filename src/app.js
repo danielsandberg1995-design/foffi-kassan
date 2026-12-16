@@ -99,9 +99,21 @@ const julOn = () => { const p=julPref(); return p==='on' || (p==='auto' && julSe
 function applyJul(){
   const on = julOn();
   document.body.classList.toggle('jul', on);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on?'#173d2c':'#f6f3ec');
   document.getElementById('snow')?.remove();
+  applyTheme();
 }
+/* ---------- Utseende (ljust/mörkt) ---------- */
+const themePref = () => { try{ return localStorage.getItem('foffi.theme')||'auto'; }catch(_){ return 'auto'; } };
+const darkMQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+const darkOn = () => { const p=themePref(); return p==='dark' || (p==='auto' && !!darkMQ?.matches); };
+function applyTheme(){
+  const d = darkOn();
+  document.body.classList.toggle('dark', d);
+  const jul = document.body.classList.contains('jul');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', jul ? (d?'#173d2c':'#1f4d38') : (d?'#121513':'#f3f3f0'));
+}
+darkMQ?.addEventListener?.('change', ()=>{ if(themePref()==='auto') applyTheme(); });
+function setTheme(v){ try{ localStorage.setItem('foffi.theme',v); }catch(_){ } applyTheme(); }
 function setJul(v){ try{ localStorage.setItem('foffi.jul',v); }catch(_){ } applyJul(); render(true); }
 function julChip(){
   if(!julOn()) return '';
@@ -326,6 +338,7 @@ function drawSettings(){
     <div class="field"><label>Jag är</label><div class="seg" style="flex:1">${['Daniel','Sofie'].map(n=>`<button data-iam="${n}" class="${S.me?.name===n?'on':''}">${n}</button>`).join('')}</div></div>
     <div class="field"><label>Dela summan av mina privata utgifter<span class="s">Den andra ser bara en summa per månad, aldrig vad eller var.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>
     <div class="field"><label>Dölj belopp<span class="s">När du visar appen för någon. Gäller bara den här telefonen.</span></label><input type="checkbox" data-hide style="width:22px;height:22px;accent-color:var(--green)" ${hideNums()?'checked':''}></div>
+    <div class="field"><label>Utseende<span class="s">Auto följer telefonens inställning</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['light','Ljust'],['dark','Mörkt']].map(([v,l])=>`<button data-theme="${v}" class="${themePref()===v?'on':''}">${l}</button>`).join('')}</div></div>
     <div class="field"><label>Jultema<span class="s">Automatiskt 1 december till 6 januari</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['on','På'],['off','Av']].map(([v,l])=>`<button data-jul="${v}" class="${jt===v?'on':''}">${l}</button>`).join('')}</div></div>
     <div class="field"><label>Säkerhetskopia<span class="s">Budget, månader och gemensamma utgifter</span></label><button class="btn ghost small" data-act="export">Exportera</button><button class="btn ghost small" data-act="import">Läs in</button></div>
     <div class="field"><label>Inloggad som<span class="s">${esc(S.user?.email||'')}</span></label><button class="btn ghost small" data-act="logout">Logga ut</button></div>`;
@@ -362,8 +375,9 @@ document.addEventListener('submit', async e=>{
   catch(err){ S.loginErr = /invalid|wrong|not-found|credential/.test(err.code||'') ? 'Fel e-post eller lösenord.' : err.code==='auth/too-many-requests' ? 'För många försök. Vänta en stund.' : 'Kunde inte logga in ('+(err.code||err.message)+').'; render(true); }
 });
 document.addEventListener('click', async e=>{
-  const t = e.target.closest('[data-qavis],[data-jul],[data-owner-toggle],[data-vis],[data-iam],[data-rview],[data-tab],[data-act],[data-goto],[data-open],[data-filter],[data-del],[data-add],[data-irm],[data-zoom]');
+  const t = e.target.closest('[data-qavis],[data-jul],[data-theme],[data-owner-toggle],[data-vis],[data-iam],[data-rview],[data-tab],[data-act],[data-goto],[data-open],[data-filter],[data-del],[data-add],[data-irm],[data-zoom]');
   if(!t) { if(e.target.id==='scrim') closeSheet(); return; }
+  if(t.dataset.theme){ setTheme(t.dataset.theme); drawSettings(); return; }
   if(t.dataset.jul){ setJul(t.dataset.jul); drawSettings(); return; }
   if(t.dataset.ownerToggle){ const o=t.dataset.ownerToggle; S.openOwner[o]=!S.openOwner[o]; render(true); return; }
   if(t.dataset.tab||t.dataset.goto){ S.tab=t.dataset.tab||t.dataset.goto; S.edit=false; try{history.replaceState(null,'','#'+S.tab)}catch(_){ } window.scrollTo(0,0); render(true); return; }
