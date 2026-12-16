@@ -11,9 +11,11 @@ export function stockholm(now = new Date()) {
   return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour };
 }
 
-// Lönen läggs in på månaden den betalas ut (lönen 25 december → 2026-12).
+// Lönen som kommer runt den 25:e används nästa månad, så den läggs in på nästa månads nyckel
+// (lönen 25 december → 2027-01).
 export function targetMonth({ y, m }) {
-  return { key: y + '-' + String(m).padStart(2, '0'), name: MONTHS[m - 1] };
+  const n = m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
+  return { key: n.y + '-' + String(n.m).padStart(2, '0'), name: MONTHS[n.m - 1] };
 }
 
 export const isDue = (t) => t.d === REMIND_DAY && t.h >= REMIND_HOUR;
