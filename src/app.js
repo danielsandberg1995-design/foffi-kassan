@@ -84,6 +84,9 @@ const IC = {
   sparande:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 10c0-3.3-3.1-6-7-6S5 6.7 5 10c0 2 1 3.7 2.6 4.8L7 19h3l.5-2h3l.5 2h3l-.6-4.2C17.9 13.7 19 12 19 10z"/><path d="M12 4V2"/></svg>',
   budget:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="4"/></svg>',
+  lock:'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  users:'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>',
+  chev:'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
 };
 const TABS = [['oversikt','Översikt'],['kvitton','Utgifter'],['manad','Månad'],['sparande','Sparande']];
@@ -97,21 +100,14 @@ function applyJul(){
   const on = julOn();
   document.body.classList.toggle('jul', on);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on?'#173d2c':'#f6f3ec');
-  let sn = document.getElementById('snow');
-  if(on && !sn){
-    sn = document.createElement('div'); sn.id='snow'; sn.setAttribute('aria-hidden','true');
-    let h=''; for(let i=0;i<22;i++){ const l=Math.random()*100, dur=9+Math.random()*12, del=-Math.random()*20, sz=6+Math.random()*9, dx=(Math.random()*60-30).toFixed(0);
-      h+=`<i style="left:${l.toFixed(1)}%;animation-duration:${dur.toFixed(1)}s;animation-delay:${del.toFixed(1)}s;font-size:${sz.toFixed(0)}px;--dx:${dx}px">❄</i>`; }
-    sn.innerHTML=h; document.body.appendChild(sn);
-  } else if(!on && sn) sn.remove();
+  document.getElementById('snow')?.remove();
 }
 function setJul(v){ try{ localStorage.setItem('foffi.jul',v); }catch(_){ } applyJul(); render(true); }
 function julChip(){
   if(!julOn()) return '';
   const d=new Date(); d.setHours(12,0,0,0); const y=d.getMonth()===0?d.getFullYear()-1:d.getFullYear();
   const eve=new Date(y,11,24,12); const n=Math.round((eve-d)/864e5);
-  const t = n>1?`🎅 ${n} dagar kvar till julafton`: n===1?'🎅 I morgon är det julafton!': n===0?'🎄 God jul!': (d.getMonth()===11&&d.getDate()>=31)||d.getMonth()===0?'🎆 Gott nytt år!':'🎄 God jul!';
-  return `<div class="julchip">${t}</div>`;
+  return n>1?`${n} dagar kvar till julafton`: n===1?'I morgon är det julafton': n===0?'God jul': (d.getMonth()===11&&d.getDate()>=31)||d.getMonth()===0?'Gott nytt år':'God jul';
 }
 
 /* ---------- Render ---------- */
@@ -126,7 +122,7 @@ function render(force){
   $('#mlabel').textContent = mLabel(S.month);
   $('#tabs').innerHTML = TABS.map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k?'on':''}">${IC[k]}${l}</button>`).join('');
   let h = '';
-  if(S.kind==='demo') h += `<div class="banner info">Demoläge – datan sparas bara i den här webbläsaren. Testa som ${S.uid==='demo-sofie'?'<a href="?demo=daniel">Daniel</a>':'<a href="?demo=sofie">Sofie</a>'}.</div>`;
+  if(S.kind==='demo') h += `<div class="banner info">Demoläge. Datan sparas bara i den här webbläsaren. Testa som ${S.uid==='demo-sofie'?'<a href="?demo=daniel">Daniel</a>':'<a href="?demo=sofie">Sofie</a>'}.</div>`;
   if(S.dbErr) h += `<div class="banner">${esc(S.dbErr)}</div>`;
   if(!S.cfgSeen) { v.innerHTML = h+'<div class="spinner"></div>'; return; }
   h += ({oversikt:vOverview, kvitton:vReceipts, manad:vMonth, sparande:vSavings})[S.tab]();
@@ -154,72 +150,60 @@ function vLogin(){
 function vOverview(){
   const c = calc(S.month), cb = cfg().catBudgets||{};
   const chips = [];
-  c.missingInc.forEach(i=>chips.push(`<button class="chip red" data-goto="manad">Fyll i ${esc(i.name)}</button>`));
-  if(c.estCosts.length) chips.push(`<button class="chip" data-goto="manad">${c.estCosts.length} rörliga räkningar är uppskattade</button>`);
-  cfg().savings.filter(s=>!s.setup).forEach(s=>chips.push(`<button class="chip" data-act="editbudget">${esc(s.name)}: ej uppsatt ännu</button>`));
+  if(c.estCosts.length) chips.push(`<button class="notice" data-goto="manad"><span>${c.estCosts.length===1?'1 rörlig räkning är inte ifylld':c.estCosts.length+' rörliga räkningar är inte ifyllda'}</span>${IC.chev}</button>`);
+  cfg().savings.filter(s=>!s.setup).forEach(s=>chips.push(`<button class="notice" data-act="editbudget"><span>${esc(s.name)} är inte uppsatt</span>${IC.chev}</button>`));
   const leftCls = c.left<0?'neg':'';
   const tot = Math.max(c.income, c.fixed+c.savPlan+c.spent, 1);
-  const seg = [[c.fixed,'#e9a27c','Fasta'],[c.savPlan,'#7fb7e6','Sparande'],[c.spent,'#f2d06b','Köp'],[Math.max(c.left,0),'#7cc79a','Kvar']];
+  const seg = [[c.fixed,'#a9b1ab','Räkningar'],[c.savPlan,'#7096bd','Sparande'],[c.spent,'#d4a64e','Utgifter'],[Math.max(c.left,0),'var(--green)','Kvar']];
   let h = '';
-  if(!S.cfg) h += `<div class="card" style="border:2px solid var(--amber)"><h2>Kom igång</h2><p class="note" style="margin-top:-4px">Kassan är tom. Har du en exportfil från gamla kassan kan du läsa in den, annars bygger du budgeten under Månad.</p><button class="btn" data-act="import">Läs in fil</button> <button class="btn ghost" data-act="editbudget">Bygg budget</button></div>`;
-  if(S.uid && !S.me?.name) h += `<div class="card" style="border:2px solid var(--green)"><h2>Vem är du?</h2><p class="note" style="margin-top:-4px">Dina egna köp är privata – bara du ser dem. Gemensamma köp, räkningar och sparande ser ni båda.</p><div class="seg"><button data-iam="Daniel">Daniel</button><button data-iam="Sofie">Sofie</button></div></div>`;
-  h += julChip();
+  if(!S.cfg) h += `<div class="card"><h2>Kom igång</h2><p class="note">Kassan är tom. Har du en exportfil från gamla kassan kan du läsa in den, annars bygger du budgeten under Månad.</p><div class="btnrow"><button class="btn" data-act="import">Läs in fil</button><button class="btn ghost" data-act="editbudget">Bygg budget</button></div></div>`;
+  if(S.uid && !S.me?.name) h += `<div class="card"><h2>Vem är du?</h2><p class="note">Dina privata utgifter ser bara du. Gemensamma utgifter, räkningar och sparande ser ni båda.</p><div class="seg"><button data-iam="Daniel">Daniel</button><button data-iam="Sofie">Sofie</button></div></div>`;
   h += `<div class="card hero">
-    <div class="lbl">Kvar att röra sig med i ${esc(mLabel(S.month).split(' ')[0])}</div>
-    ${c.missingInc.length?`<div class="big" style="font-size:28px">Fyll i lönerna</div><div class="sub" style="margin-bottom:6px">${c.missingInc.map(i=>esc(i.name)).join(' och ')} saknas för månaden – då räknas det ut vad som är kvar.</div>`:`<div class="big ${leftCls}">${kr(c.left)}</div>`}
-    <div class="sub">Inkomster ${kr(c.income)} − fasta ${kr(c.fixed)} − sparande ${kr(c.savPlan)} − köp ${kr(c.spent)}</div>
+    <div class="lbl">Kvar i ${esc(mLabel(S.month).split(' ')[0])}${julChip()?`<span class="julnote">${julChip()}</span>`:''}</div>
+    ${c.missingInc.length?`<div class="big muted">–</div><button class="linkbtn" data-goto="manad" style="padding:0">Fyll i ${c.missingInc.map(i=>esc(i.name.toLowerCase())).join(' och ')} för att se vad som är kvar</button>`:`<div class="big ${leftCls}">${kr(c.left)}</div><div class="sub">av ${kr(c.income)} i inkomster</div>`}
     <div class="bar">${seg.map(s=>`<i style="width:${s[0]/tot*100}%;background:${s[1]}"></i>`).join('')}</div>
-    <div class="legend">${seg.map(s=>`<span><b style="background:${s[1]}"></b>${s[2]} ${kr(s[0])}</span>`).join('')}</div>
+    <div class="legend">${seg.map(s=>`<div><b style="background:${s[1]}"></b><span>${s[2]}</span><span class="num">${kr(s[0])}</span></div>`).join('')}</div>
   </div>`;
-  if(chips.length) h += `<div class="chips">${chips.join('')}</div>`;
+  if(chips.length) h += `<div class="notices">${chips.join('')}</div>`;
 
   const cats = Object.entries(c.byCat).filter(([,v])=>v).sort((a,b)=>b[1]-a[1]);
   h += `<div class="card"><h2>Vart pengarna går</h2>`;
-  if(!cats.length) h += `<div class="empty">Inga köp registrerade ännu i ${esc(mLabel(S.month))}.<br><br><button class="btn" data-tab="kvitton">${IC.plus} Lägg in första utgiften</button></div>`;
+  if(!cats.length) h += `<div class="empty">Inga utgifter i ${esc(mLabel(S.month))} ännu.<br><br><button class="btn" data-tab="kvitton">Lägg till utgift</button></div>`;
   else {
     const max = Math.max(1,...cats.map(x=>Math.max(x[1], cb[x[0]]||0)));
     cats.forEach(([id,v])=>{ const cat=CAT[id]||CAT.ovrigt, b=cb[id];
-      h += `<div class="catbar"><div class="top"><span><span class="dot" style="background:${cat.color}"></span>${esc(cat.name)}</span><span class="num"><b>${kr(v)}</b>${b?` <span class="s ${v>b?'neg':''}" style="font-size:12px">av ${kr(b)}</span>`:''}</span></div>
+      h += `<div class="catbar"><div class="top"><span><span class="dot" style="background:${cat.color}"></span>${esc(cat.name)}</span><span class="num"><b>${kr(v)}</b>${b?` <span class="s ${v>b?'neg':''}">av ${kr(b)}</span>`:''}</span></div>
       <div class="track"><div class="fill" style="width:${Math.max(0,v)/max*100}%;background:${cat.color}"></div>${b?`<div class="mark" style="left:${b/max*100}%"></div>`:''}</div></div>`; });
     Object.entries(cb).filter(([id,b])=>b && !c.byCat[id]).forEach(([id,b])=>{ h+=`<div class="note">${esc(CAT[id]?.name)}: 0 kr av ${kr(b)} hittills</div>`; });
   }
-  c.others.forEach(t=>{ h += `<div class="row"><div class="n">🔒 ${esc(t.name||'Den andras')} privata köp<div class="s">Bara totalen delas</div></div><div class="v">${kr(t.sum)}</div></div>`; });
-  h += `<p class="note" style="margin:10px 0 0">Visar gemensamma köp${c.mine.length?' och dina privata':''}.${c.others.length?'':' Den andras privata köp räknas bara med om hen väljer att dela sin totalsumma.'}</p></div>`;
+  c.others.forEach(t=>{ h += `<div class="row"><div class="n">${esc(t.name||'Den andra')}s privata utgifter<div class="s">Bara summan delas</div></div><div class="v">${kr(t.sum)}</div></div>`; });
+  h += `<p class="note foot">Gemensamma utgifter${c.mine.length?' och dina privata':''}.${c.others.length?'':' Den andras privata utgifter räknas bara med om hen delar sin summa.'}</p></div>`;
 
   if(c.rec.length){
-    h += `<div class="card"><h2>Senaste utgifterna</h2>${[...c.rec].sort(byDate).slice(0,4).map(expRow).join('')}<button class="btn ghost block small" data-tab="kvitton" style="margin-top:8px">Alla utgifter</button></div>`;
+    h += `<div class="card"><h2>Senaste utgifterna</h2>${[...c.rec].sort(byDate).slice(0,4).map(expRow).join('')}<button class="linkbtn more" data-tab="kvitton">Visa alla</button></div>`;
   }
   return h;
 }
 const byDate = (a,b)=> (b.date||'').localeCompare(a.date||'') || (b.createdAt||0)-(a.createdAt||0);
-function recRow(r){
-  const cats = [...new Set((r.items||[]).map(i=>i.cat))];
-  const pos = (r.items||[]).filter(i=>i.amount>0);
-  return `<div class="rec" data-open="${esc(r.id)}">
-    <div class="thumb">${r.imgId?'📷':IC.kvitton}</div>
-    <div class="n"><b>${r.priv?'🔒 ':''}${esc(r.store||'Köp')}</b><span class="s note">${r.priv?'Bara du · ':'👥 '}${esc(pos.map(i=>i.name).filter(Boolean).slice(0,3).join(', '))}${pos.length>3?` +${pos.length-3}`:''}</span><div class="cats">${cats.map(c=>`<i style="background:${(CAT[c]||CAT.ovrigt).color}" title="${esc((CAT[c]||CAT.ovrigt).name)}"></i>`).join('')}</div></div>
-    <div class="v">${kr(r.sum)}</div></div>`;
-}
-
 function vReceipts(){
   const c = calc(S.month), q = S.qa;
   let h = `<form class="card" id="qaform"><h2>Ny utgift</h2>
     <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
-      <input class="amt qa-amt" id="qa-amt" inputmode="decimal" placeholder="0" value="${esc(q.amount??'')}" aria-label="Belopp" autocomplete="off"><span style="font-weight:700;font-size:18px">kr</span>
+      <input class="amt qa-amt" id="qa-amt" inputmode="decimal" placeholder="0" value="${esc(q.amount??'')}" aria-label="Belopp" autocomplete="off"><span class="qa-kr">kr</span>
     </div>
     ${catSelect(q.cat,'id="qa-cat" aria-label="Kategori" style="width:100%;margin-bottom:10px"')}
-    <input class="txt" id="qa-desc" placeholder="Vad/var? (valfritt, t.ex. ICA)" value="${esc(q.desc||'')}" style="margin-bottom:10px" autocomplete="off">
-    <div class="seg" style="margin-bottom:10px"><button type="button" data-qavis="private" class="${q.vis==='private'?'on':''}">🔒 Bara jag</button><button type="button" data-qavis="shared" class="${q.vis==='shared'?'on':''}">👥 Gemensamt</button></div>
+    <input class="txt" id="qa-desc" placeholder="Beskrivning (valfritt)" value="${esc(q.desc||'')}" style="margin-bottom:10px" autocomplete="off">
+    <div class="seg" style="margin-bottom:10px"><button type="button" data-qavis="private" class="${q.vis==='private'?'on':''}">${IC.lock}Privat</button><button type="button" data-qavis="shared" class="${q.vis==='shared'?'on':''}">${IC.users}Gemensamt</button></div>
     <div class="field" style="border:0;padding:0 0 12px"><label class="note">Datum</label><input class="txt" type="date" id="qa-date" value="${esc(q.date||today())}" style="max-width:60%"></div>
     <button class="btn block" type="submit">Lägg till</button>
   </form>`;
   const sharedSum = sum(c.shared,r=>r.sum), mineSum = sum(c.mine,r=>r.sum);
-  h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0">Utgifter i ${esc(mLabel(S.month).split(' ')[0])}</h2><span class="num" style="font-family:Fraunces,serif;font-size:24px;font-weight:700">${kr(c.spent)}</span></div>
-    <div class="note" style="margin-top:6px">👥 Gemensamt ${kr(sharedSum)} · 🔒 Mina ${kr(mineSum)}${c.others.map(t=>` · ${esc(t.name||'Den andra')} ${kr(t.sum)}`).join('')} · ${c.rec.length} st</div>`;
+  h += `<div class="card"><div class="sumhead"><h2>Utgifter i ${esc(mLabel(S.month).split(' ')[0])}</h2><span class="num">${kr(c.spent)}</span></div>
+    <div class="split"><span>Gemensamt <b class="num">${kr(sharedSum)}</b></span><span>Privat <b class="num">${kr(mineSum)}</b></span>${c.others.map(t=>`<span>${esc(t.name||'Den andra')} <b class="num">${kr(t.sum)}</b></span>`).join('')}</div>`;
   const used = CATS.filter(k=>c.byCat[k.id]);
   let rec = [...c.rec].sort(byDate);
   if(S.filter!=='alla') rec = rec.filter(r=>(r.items||[]).some(i=>i.cat===S.filter));
-  if(used.length>1) h += `<div class="filter" style="margin-top:12px"><button data-filter="alla" class="${S.filter==='alla'?'on':''}">Alla</button>${used.map(k=>`<button data-filter="${k.id}" class="${S.filter===k.id?'on':''}"><span class="dot" style="background:${k.color}"></span>${esc(k.name)} ${kr(c.byCat[k.id])}</button>`).join('')}</div>`;
+  if(used.length>1) h += `<div class="filter"><button data-filter="alla" class="${S.filter==='alla'?'on':''}">Alla</button>${used.map(k=>`<button data-filter="${k.id}" class="${S.filter===k.id?'on':''}"><span class="dot" style="background:${k.color}"></span>${esc(k.name)}</button>`).join('')}</div>`;
   if(!c.rec.length) h += `<div class="empty">Inga utgifter i ${esc(mLabel(S.month))} ännu.</div>`;
   let lastDay=null;
   rec.forEach(r=>{ if(r.date!==lastDay){ lastDay=r.date; h+=`<div class="day">${esc(r.date?dLabel(r.date):'Utan datum')}</div>`; } h+=expRow(r); });
@@ -231,8 +215,8 @@ function expRow(r){
   const names = items.filter(i=>i.amount>0).map(i=>i.name).filter(Boolean);
   const title = r.store || names[0] || cat.name;
   const sub = [cats.length>1?`${cats.length} kategorier`:cat.name, r.store&&names.length?names.slice(0,2).join(', ')+(names.length>2?` +${names.length-2}`:''):''].filter(Boolean).join(' · ');
-  return `<div class="rec" data-open="${esc(r.id)}"><span class="dot" style="background:${cat.color};margin:0;width:12px;height:12px;flex-shrink:0"></span>
-    <div class="n"><b>${r.priv?'🔒 ':''}${esc(title)}${r.imgId?' 📷':''}</b><span class="s note">${esc(sub)}</span></div><div class="v">${kr(r.sum)}</div></div>`;
+  return `<div class="rec" data-open="${esc(r.id)}"><span class="cdot" style="background:${cat.color}"></span>
+    <div class="n"><b>${esc(title)}</b><span class="s">${esc(sub)}</span></div>${r.priv?`<span class="tag">${IC.lock}Privat</span>`:''}<div class="v">${kr(r.sum)}</div></div>`;
 }
 async function quickAdd(){
   const q=S.qa, amount=num($('#qa-amt')?.value), cat=$('#qa-cat')?.value||'ovrigt', desc=($('#qa-desc')?.value||'').trim(), date=$('#qa-date')?.value||today();
@@ -245,28 +229,8 @@ async function quickAdd(){
     S.qa = {...q, amount:null, desc:'', cat, date:null};
     try{ localStorage.setItem('foffi.lastcat',cat); }catch(_){ }
     if(doc.month!==S.month) S.month=doc.month;
-    toast(`${kr(amount)} ${isPriv?'(bara du)':'(gemensamt)'} tillagt`); render(true);
+    toast(`${kr(amount)} tillagt${isPriv?' som privat':''}`); render(true);
   }catch(e){ toast('Kunde inte spara: '+(e.message||e.code)); }
-}
-
-function vWarranty(){
-  const all = [...S.receipts, ...S.secrets.map(r=>({...r,priv:true}))];
-  const t = today();
-  let list = [];
-  all.forEach(r=>(r.items||[]).forEach(it=>{ if(it.warranty>0) list.push({r, it, until:addM(r.date, it.warranty)}); }));
-  const q = S.wq.trim().toLowerCase();
-  if(q) list = list.filter(x=>(x.it.name+' '+(x.r.store||'')).toLowerCase().includes(q));
-  const active = list.filter(x=>x.until>=t).sort((a,b)=>a.until.localeCompare(b.until));
-  const old = list.filter(x=>x.until<t).sort((a,b)=>b.until.localeCompare(a.until));
-  const left = u => { const d=(new Date(u+'T12:00')-new Date(t+'T12:00'))/864e5; const m=Math.floor(d/30.44); return m>=12 ? `${Math.floor(m/12)} år ${m%12} mån kvar` : m>=1 ? `${m} mån kvar` : `${Math.max(0,Math.round(d))} dagar kvar`; };
-  const row = (x,exp) => `<div class="rec" data-open="${esc(x.r.id)}"><div class="thumb">${x.r.imgId?'📷':'🛡️'}</div>
-    <div class="n"><b>${x.r.priv?'🔒 ':''}${esc(x.it.name||'Vara')}</b><span class="s note">${esc(x.r.store||'')} · köpt ${esc(x.r.date)} · ${kr(x.it.amount)}</span></div>
-    <div class="v" style="text-align:right;font-size:13px">${exp?'<span class="note">Utgången</span>':`<span class="${addM(t,3)>x.until?'neg':'pos'}">${left(x.until)}</span>`}<div class="s note">${new Date(x.until+'T12:00').toLocaleDateString('sv-SE',{day:'numeric',month:'short',year:'numeric'})}</div></div></div>`;
-  let h = `<input class="txt" data-wq placeholder="Sök vara eller butik…" value="${esc(S.wq)}" style="margin-bottom:12px">`;
-  h += `<div class="card"><h2>Gäller</h2>${active.length?active.map(x=>row(x,false)).join(''):'<div class="empty">Inga varor med garanti ännu.<br>Bocka i "Garanti" när du sparar ett kvitto på t.ex. elektronik, vitvaror eller verktyg.</div>'}</div>`;
-  if(old.length) h += `<div class="card"><h2>Utgångna</h2>${old.map(x=>row(x,true)).join('')}</div>`;
-  h += `<p class="note">Tryck på en vara för att se kvittot – visa det i butiken vid reklamation.</p>`;
-  return h;
 }
 
 function vMonth(){
@@ -282,25 +246,25 @@ function vMonth(){
 
   // Räkningar per person (rörliga fylls i, fasta visas)
   const owners = [...new Set(c.costs.map(x=>x.owner||'Gemensamt'))];
-  h += `<div class="card"><h2>Räkningar</h2><p class="note" style="margin-top:-4px">Rörliga fyller du i när fakturan kommer – tomt betyder budgeterat belopp.</p>`;
+  h += `<div class="card"><h2>Räkningar</h2><p class="note">Fyll i rörliga räkningar när fakturan kommer. Tomt fält räknas med budgeterat belopp.</p>`;
   owners.forEach(o=>{
     const xs = c.costs.filter(x=>(x.owner||'Gemensamt')===o), tot = sum(xs,x=>x.val);
     const inc = c.inc.find(i=>i.monthly && i.name.toLowerCase().includes(o.toLowerCase()));
     const pct = inc && inc.val && !hideNums() ? Math.round(tot/inc.val*100) : null;
     const open = S.openOwner[o];
     const vr = xs.filter(x=>x.variable), fx = xs.filter(x=>!x.variable);
-    h += `<h3 style="display:flex;justify-content:space-between;color:var(--ink)"><span>${esc(o)}</span><span class="num">${kr(tot)}${pct!=null?` <span class="note" style="font-weight:500;text-transform:none;letter-spacing:0">· ${pct} % av lönen</span>`:''}</span></h3>`;
+    h += `<h3 class="owner"><span>${esc(o)}</span><span class="num">${kr(tot)}${pct!=null?`<span class="pct">${pct} % av lönen</span>`:''}</span></h3>`;
     vr.forEach(x=>{ const p=prev.var?.[x.id];
-      h += `<div class="field"><label>${esc(x.name)}<span class="s">Budget ${kr(x.amount)}${p!=null?' · förra '+kr(p):''}</span></label>
+      h += `<div class="field"><label>${esc(x.name)}<span class="s">Budget ${kr(x.amount)}${p!=null?' · förra månaden '+kr(p):''}</span></label>
       <input class="amt" inputmode="decimal" data-m="var.${esc(x.id)}" value="${md.var?.[x.id]??''}" placeholder="${x.amount}"></div>`; });
-    if(fx.length) h += `<button class="row" data-owner-toggle="${esc(o)}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;text-align:left;padding:10px 0"><span class="n">${fx.length} fasta räkningar <span class="s">${open?'▲ dölj':'▼ visa'}</span></span><span class="v">${kr(sum(fx,x=>x.val))}</span></button>`;
-    if(open) fx.forEach(x=>{ h += `<div class="row" style="padding-left:10px"><div class="n">${esc(x.name)}</div><div class="v" style="font-weight:500">${kr(x.val)}</div></div>`; });
+    if(fx.length) h += `<button class="row toggle" data-owner-toggle="${esc(o)}"><span class="n">Fasta räkningar <span class="s">${fx.length} st · ${open?'Dölj':'Visa'}</span></span><span class="v">${kr(sum(fx,x=>x.val))}</span></button>`;
+    if(open) fx.forEach(x=>{ h += `<div class="row sub"><div class="n">${esc(x.name)}</div><div class="v">${kr(x.val)}</div></div>`; });
   });
-  h += `<div class="totrow" style="border-top:2px solid var(--ink);margin-top:8px"><span>Totalt räkningar</span><span class="num">${kr(c.fixed)}</span></div></div>`;
+  h += `<div class="totrow strong"><span>Totalt räkningar</span><span class="num">${kr(c.fixed)}</span></div></div>`;
 
   // Sparande
-  h += `<div class="card"><h2>Sparande</h2><p class="note" style="margin-top:-4px">Bocka i när överföringen faktiskt är gjord.</p>`;
-  c.sav.forEach(s=>{ h += `<div class="field"><label>${esc(s.name)}${s.setup?'':'<span class="badge">ej uppsatt</span>'}<span class="s">${kr(s.amount)}</span></label>
+  h += `<div class="card"><h2>Sparande</h2><p class="note">Bocka i när överföringen är gjord.</p>`;
+  c.sav.forEach(s=>{ h += `<div class="field"><label>${esc(s.name)}${s.setup?'':'<span class="badge">Ej uppsatt</span>'}<span class="s">${kr(s.amount)}</span></label>
     <label class="check" style="flex:none"><input type="checkbox" data-m="sav.${esc(s.id)}" ${s.done?'checked':''}>Överfört</label></div>`; });
   h += `<div class="totrow"><span>Överfört</span><span class="num">${kr(c.savDone)} av ${kr(c.savPlan)}</span></div></div>`;
 
@@ -308,9 +272,9 @@ function vMonth(){
   h += `<div class="card"><h2>Månadsavslut</h2>
     <div class="field"><label>Kvar på kontot dagen före nästa lön<span class="s">Förväntat kvar: ${kr(c.expectedEnd)}</span></label>
     <input class="amt" inputmode="decimal" data-m="endBalance" value="${md.endBalance??''}" placeholder="0"></div>
-    ${c.leak!=null?`<div class="totrow"><span>${c.leak>0?'Ospårat – har läckt ut':'Bättre än väntat'}</span><span class="num ${c.leak>0?'neg':'pos'}">${kr(Math.abs(c.leak))}</span></div>`:''}
+    ${c.leak!=null?`<div class="totrow"><span>${c.leak>0?'Saknas utan förklaring':'Bättre än väntat'}</span><span class="num ${c.leak>0?'neg':'pos'}">${kr(Math.abs(c.leak))}</span></div>`:''}
   </div>`;
-  h += `<button class="btn ghost block" data-act="editbudget">✏️ Ändra budgeten (belopp, räkningar, sparande, kategoritak)</button>`;
+  h += `<button class="btn ghost block" data-act="editbudget">Ändra budget</button>`;
   return h;
 }
 
@@ -320,13 +284,13 @@ function vSavings(){
   const pots = c.savings.map(s=>({...s, total: sum(months, m=> S.months[m]?.sav?.[s.id] ? s.amount : 0), n: months.filter(m=>S.months[m]?.sav?.[s.id]).length}));
   const total = sum(pots,p=>p.total);
   const plan = sum(c.savings,s=>s.amount);
-  let h = `<div class="card hero"><div class="lbl">Sparat sedan ${esc(mLabel(start))}</div><div class="big">${kr(total)}</div><div class="sub">Startpunkt 0 kr · plan ${kr(plan)}/mån · ${kr(plan*12)} på ett år om allt går in</div></div>`;
-  h += `<div class="card"><h2>Per sparande</h2>${pots.map(p=>`<div class="row"><div class="n">${esc(p.name)}${p.setup?'':'<span class="badge">ej uppsatt</span>'}<div class="s">${p.n} av ${months.length||0} månader · ${kr(p.amount)}/mån</div></div><div class="v">${kr(p.total)}</div></div>`).join('')}</div>`;
+  let h = `<div class="card hero"><div class="lbl">Sparat sedan ${esc(mLabel(start))}</div><div class="big">${kr(total)}</div><div class="sub">Plan ${kr(plan)} per månad, ${kr(plan*12)} per år</div></div>`;
+  h += `<div class="card"><h2>Per sparande</h2>${pots.map(p=>`<div class="row"><div class="n">${esc(p.name)}${p.setup?'':'<span class="badge">Ej uppsatt</span>'}<div class="s">${p.n} av ${months.length||0} månader · ${kr(p.amount)}/mån</div></div><div class="v">${kr(p.total)}</div></div>`).join('')}</div>`;
   h += `<div class="card"><h2>Månad för månad</h2>`;
   if(!months.length) h += `<div class="note">Inga månader ännu. Bocka i sparandet under Månad.</div>`;
   let acc=0;
   months.forEach(m=>{ const d = sum(c.savings, s=> S.months[m]?.sav?.[s.id]?s.amount:0); acc+=d; const cc=calc(m);
-    h += `<div class="row"><div class="n" style="text-transform:capitalize">${esc(mLabel(m))}<div class="s">Över efter allt: ${kr(cc.left)}${cc.leak!=null?` · ospårat ${kr(cc.leak)}`:''}</div></div><div class="v">${kr(d)}<div class="s" style="text-align:right">totalt ${kr(acc)}</div></div></div>`; });
+    h += `<div class="row"><div class="n" style="text-transform:capitalize">${esc(mLabel(m))}<div class="s">Kvar efter allt ${kr(cc.left)}</div></div><div class="v">${kr(d)}<div class="s" style="text-align:right">totalt ${kr(acc)}</div></div></div>`; });
   h += `</div>`;
   return h;
 }
@@ -335,14 +299,14 @@ function vBudgetEdit(){
   if(!S.draft) S.draft = JSON.parse(JSON.stringify(cfg()));
   const d = S.draft;
   const owners = [...new Set(d.costs.map(x=>x.owner||'Gemensamt'))];
-  let h = `<div class="card" style="border:2px solid var(--green)"><h2>Ändra budgeten</h2><p class="note" style="margin:-4px 0 0">Grundbeloppen som varje månad utgår från. Gäller alla månader som inte har egna värden.</p></div>`;
-  h += `<div class="card"><h2>Inkomster</h2>${d.incomes.map((i,k)=>`<div class="field"><label><input class="txt" data-b="incomes.${k}.name" value="${esc(i.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="incomes.${k}.monthly" ${i.monthly?'checked':''}>Varierar – fylls i varje månad</label></label>
+  let h = `<div class="pagehead"><h1>Ändra budget</h1><p class="note">Grundbeloppen som varje månad utgår från.</p></div>`;
+  h += `<div class="card"><h2>Inkomster</h2>${d.incomes.map((i,k)=>`<div class="field"><label><input class="txt" data-b="incomes.${k}.name" value="${esc(i.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="incomes.${k}.monthly" ${i.monthly?'checked':''}>Varierar varje månad</label></label>
     ${i.monthly?'':`<input class="amt" inputmode="decimal" data-b="incomes.${k}.amount" value="${i.amount??''}">`}<button class="x" data-del="incomes.${k}">×</button></div>`).join('')}
     <button class="btn ghost small" data-add="incomes">+ Inkomst</button></div>`;
   const groups = owners.length?owners:['Daniel','Sofie'];
   groups.forEach(o=>{
     const rows = d.costs.map((x,k)=>({x,k})).filter(r=>(r.x.owner||'Gemensamt')===o);
-    h += `<div class="card"><h2>Räkningar – ${esc(o)}</h2>${rows.map(({x,k})=>`<div class="field"><label><input class="txt" data-b="costs.${k}.name" value="${esc(x.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="costs.${k}.variable" ${x.variable?'checked':''}>Rörlig</label></label>
+    h += `<div class="card"><h2>Räkningar, ${esc(o)}</h2>${rows.map(({x,k})=>`<div class="field"><label><input class="txt" data-b="costs.${k}.name" value="${esc(x.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="costs.${k}.variable" ${x.variable?'checked':''}>Rörlig</label></label>
       <input class="amt" inputmode="decimal" data-b="costs.${k}.amount" value="${x.amount??''}"><button class="x" data-del="costs.${k}">×</button></div>`).join('')}
       <div class="totrow"><span>Summa</span><span class="num">${kr(sum(rows,r=>r.x.amount))}</span></div>
       <button class="btn ghost small" data-add="costs" data-owner="${esc(o)}">+ Rad</button></div>`;
@@ -350,7 +314,7 @@ function vBudgetEdit(){
   h += `<div class="card"><h2>Sparande</h2>${d.savings.map((s,k)=>`<div class="field"><label><input class="txt" data-b="savings.${k}.name" value="${esc(s.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="savings.${k}.setup" ${s.setup?'checked':''}>Autogiro uppsatt</label></label>
     <input class="amt" inputmode="decimal" data-b="savings.${k}.amount" value="${s.amount??''}"><button class="x" data-del="savings.${k}">×</button></div>`).join('')}
     <button class="btn ghost small" data-add="savings">+ Sparande</button></div>`;
-  h += `<div class="card"><h2>Tak för köp per kategori</h2><p class="note" style="margin-top:-4px">Valfritt – visas som streck i översikten.</p>${CATS.map(k=>`<div class="field"><label><span class="dot" style="background:${k.color}"></span>${esc(k.name)}</label><input class="amt" inputmode="decimal" data-b="catBudgets.${k.id}" value="${d.catBudgets?.[k.id]??''}" placeholder="–"></div>`).join('')}</div>`;
+  h += `<div class="card"><h2>Tak per kategori</h2><p class="note">Valfritt. Visas som ett streck i översikten.</p>${CATS.map(k=>`<div class="field"><label><span class="dot" style="background:${k.color}"></span>${esc(k.name)}</label><input class="amt" inputmode="decimal" data-b="catBudgets.${k.id}" value="${d.catBudgets?.[k.id]??''}" placeholder="–"></div>`).join('')}</div>`;
   h += `<div style="display:flex;gap:10px;position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:4"><button class="btn block" data-act="savecfg">Spara budget</button><button class="btn ghost" data-act="resetcfg">Avbryt</button></div>`;
   return h;
 }
@@ -360,10 +324,10 @@ function drawSettings(){
   const key = aiKey(), jt = julPref();
   $('#sheet').innerHTML = `<div class="head"><h2>Inställningar</h2><button class="x" data-act="closesettings" aria-label="Stäng">×</button></div>
     <div class="field"><label>Jag är</label><div class="seg" style="flex:1">${['Daniel','Sofie'].map(n=>`<button data-iam="${n}" class="${S.me?.name===n?'on':''}">${n}</button>`).join('')}</div></div>
-    <div class="field"><label>Dela totalsumman av mina privata köp<span class="s">Den andra ser då bara en summa per månad, aldrig vad eller var.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>
-    <div class="field"><label>🙈 Dölj alla siffror<span class="s">När du visar appen för någon. Gäller bara den här telefonen.</span></label><input type="checkbox" data-hide style="width:22px;height:22px;accent-color:var(--green)" ${hideNums()?'checked':''}></div>
-    <div class="field"><label>🎄 Jultema<span class="s">Automatiskt 1 dec – 6 jan</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['on','På'],['off','Av']].map(([v,l])=>`<button data-jul="${v}" class="${jt===v?'on':''}">${l}</button>`).join('')}</div></div>
-    <div class="field"><label>Säkerhetskopia<span class="s">Budget, månader och gemensamma köp</span></label><button class="btn ghost small" data-act="export">Exportera</button><button class="btn ghost small" data-act="import">Läs in</button></div>
+    <div class="field"><label>Dela summan av mina privata utgifter<span class="s">Den andra ser bara en summa per månad, aldrig vad eller var.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>
+    <div class="field"><label>Dölj belopp<span class="s">När du visar appen för någon. Gäller bara den här telefonen.</span></label><input type="checkbox" data-hide style="width:22px;height:22px;accent-color:var(--green)" ${hideNums()?'checked':''}></div>
+    <div class="field"><label>Jultema<span class="s">Automatiskt 1 december till 6 januari</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['on','På'],['off','Av']].map(([v,l])=>`<button data-jul="${v}" class="${jt===v?'on':''}">${l}</button>`).join('')}</div></div>
+    <div class="field"><label>Säkerhetskopia<span class="s">Budget, månader och gemensamma utgifter</span></label><button class="btn ghost small" data-act="export">Exportera</button><button class="btn ghost small" data-act="import">Läs in</button></div>
     <div class="field"><label>Inloggad som<span class="s">${esc(S.user?.email||'')}</span></label><button class="btn ghost small" data-act="logout">Logga ut</button></div>`;
 }
 
@@ -491,16 +455,16 @@ function drawEditor(){
   else if(ED.imgId) h += `<div class="note" style="text-align:center;margin-bottom:10px">Hämtar kvittobilden…</div>`;
   if(ED.err) h += `<div class="banner">${esc(ED.err)}</div>`;
   if(ED.busy){ h += `<div class="spinner"></div><p class="note" style="text-align:center">${esc(ED.busy)}</p>`; $('#sheet').innerHTML=h; return; }
-  h += `<div class="field"><label>Butik</label><input class="txt" style="max-width:60%" data-i="h.store" value="${esc(ED.store)}" placeholder="t.ex. ICA Kvantum"></div>
+  h += `<div class="field"><label>Beskrivning</label><input class="txt" style="max-width:60%" data-i="h.store" value="${esc(ED.store)}" placeholder="Valfritt"></div>
     <div class="field"><label>Datum</label><input class="txt" style="max-width:60%" type="date" data-i="h.date" value="${esc(ED.date)}"></div>
-    <div style="padding:10px 0"><div class="seg"><button data-vis="private" class="${ED.vis==='private'?'on':''}">🔒 Bara jag</button><button data-vis="shared" class="${ED.vis==='shared'?'on':''}">👥 Gemensamt</button></div>
-    <div class="note" style="margin-top:6px">${ED.vis==='private'?(S.me?.shareTotal?'Bara du ser köpet. Den andra ser bara din totalsumma för månaden.':'Bara du ser köpet. Ingenting delas.'):'Ni ser båda köpet – t.ex. mat till familjen, barnen, hemmet.'}</div></div>
-    ${ED.hasW?`<div class="field"><label>🛡️ Garanti<span class="s">Spara kvittot som garantibevis och välj tid per vara</span></label><input type="checkbox" data-hw style="width:22px;height:22px;accent-color:var(--green)" ${ED.hasW?'checked':''}></div>`:''}
+    <div style="padding:10px 0"><div class="seg"><button data-vis="private" class="${ED.vis==='private'?'on':''}">${IC.lock}Privat</button><button data-vis="shared" class="${ED.vis==='shared'?'on':''}">${IC.users}Gemensamt</button></div>
+    <div class="note" style="margin-top:6px">${ED.vis==='private'?(S.me?.shareTotal?'Bara du ser utgiften. Den andra ser bara din summa för månaden.':'Bara du ser utgiften.'):'Ni ser båda utgiften.'}</div></div>
+    ${ED.hasW?`<div class="field"><label>Garanti<span class="s">Spara kvittot som garantibevis och välj tid per vara</span></label><input type="checkbox" data-hw style="width:22px;height:22px;accent-color:var(--green)" ${ED.hasW?'checked':''}></div>`:''}
     <h3>Rader</h3>`;
   if(ED.items.length>1) h += `<div class="field"><label class="note">Sätt alla rader till</label>${catSelect('', 'data-i="all.cat"').replace('<select','<select style="max-width:55%"').replace('>','><option value="" selected disabled>Välj…</option>')}</div>`;
-  ED.items.forEach((it,k)=>{ h += `<div class="item"><input class="txt" data-i="${k}.name" value="${esc(it.name)}" placeholder="Vara"><input class="amt" inputmode="decimal" data-i="${k}.amount" value="${it.amount??''}" placeholder="kr"><button class="del" data-irm="${k}" aria-label="Ta bort rad">×</button>${catSelect(it.cat,`data-i="${k}.cat" style="border-left:5px solid ${(CAT[it.cat]||CAT.ovrigt).color}"`)}${ED.hasW?`<select data-i="${k}.warranty" style="grid-column:1 / span 3;font-size:14px;padding:6px;border-left:5px solid ${it.warranty>0?'var(--green)':'var(--line)'}"><option value="0">Ingen garanti</option>${W_OPTS.map(([v,l])=>`<option value="${v}" ${Number(it.warranty)===v?'selected':''}>🛡️ Garanti ${l}</option>`).join('')}</select>`:''}</div>`; });
-  if(!ED.items.length) h += `<p class="note">Lägg till minst en vara – eller en rad med totalsumman, t.ex. "Mat 642 kr".</p>`;
-  h += `<button class="btn ghost small" data-act="additem" style="margin-top:10px">+ Vara</button>
+  ED.items.forEach((it,k)=>{ h += `<div class="item"><input class="txt" data-i="${k}.name" value="${esc(it.name)}" placeholder="Rad"><input class="amt" inputmode="decimal" data-i="${k}.amount" value="${it.amount??''}" placeholder="kr"><button class="del" data-irm="${k}" aria-label="Ta bort rad">×</button>${catSelect(it.cat,`data-i="${k}.cat" style="border-left:5px solid ${(CAT[it.cat]||CAT.ovrigt).color}"`)}${ED.hasW?`<select data-i="${k}.warranty" style="grid-column:1 / span 3;font-size:14px;padding:6px;border-left:5px solid ${it.warranty>0?'var(--green)':'var(--line)'}"><option value="0">Ingen garanti</option>${W_OPTS.map(([v,l])=>`<option value="${v}" ${Number(it.warranty)===v?'selected':''}>Garanti ${l}</option>`).join('')}</select>`:''}</div>`; });
+  if(!ED.items.length) h += `<p class="note">Lägg till minst en rad.</p>`;
+  h += `<button class="btn ghost small" data-act="additem" style="margin-top:10px">Lägg till rad</button>
     <div id="edtot"></div>
     <div style="display:flex;gap:10px;margin-top:16px"><button class="btn block" data-act="saverec">Spara</button></div>`;
   if(ED.id) h += ED.confirmDel ? `<button class="btn danger block" data-act="delrec" style="margin-top:10px">Ja, radera utgiften</button>` : `<button class="btn ghost block small" data-act="confirmdel" style="margin-top:10px;color:var(--red)">Radera</button>`;
@@ -600,7 +564,7 @@ async function saveReceipt(){
       if(ed.wasPriv){ write(S.db.doc(`users/${S.uid}/receipts/${id}`).delete()).catch(()=>{}); S.secrets = S.secrets.filter(r=>r.id!==id); }
     }
     await syncTotals([doc.month, ed.oldMonth].filter(Boolean));
-    const m = doc.month; closeSheet(); toast(isPriv?'Sparat – bara du ser den':'Sparat'); if(m!==S.month){ S.month=m; } render(true);
+    const m = doc.month; closeSheet(); toast('Sparat'); if(m!==S.month){ S.month=m; } render(true);
   }catch(e){ if(ED!==ed) return; ed.busy=null; ed.err = 'Kunde inte spara: '+(e.message||e.code); drawEditor(); }
 }
 async function deleteReceipt(){
@@ -694,7 +658,7 @@ function listen(){
   stopListening();
   const db=S.db, u=S.unsub;
   S.cfgSeen=false; S.dbErr=null;
-  const timer = setTimeout(()=>{ if(!S.cfgSeen){ S.dbErr='Datan svarar inte än – kontrollera uppkopplingen.'; S.cfgSeen=true; render(true);} },10000);
+  const timer = setTimeout(()=>{ if(!S.cfgSeen){ S.dbErr='Ingen kontakt med databasen. Kontrollera uppkopplingen.'; S.cfgSeen=true; render(true);} },10000);
   const denied = e => e?.code==='permission-denied' ? 'Ditt konto har inte behörighet till kassan. Be Daniel lägga till din e-post.' : null;
   u.push(db.doc('config/budget').onSnapshot(s=>{ clearTimeout(timer); if(S.dbErr&&S.dbErr.startsWith('Datan')) S.dbErr=null; S.cfg = s.exists ? s.data() : null; S.cfgSeen=true; render(); }, e=>{ clearTimeout(timer); S.dbErr=denied(e)||('Kunde inte läsa budgeten ('+e.code+').'); S.cfgSeen=true; render(); }));
   u.push(db.collection('months').onSnapshot(s=>{ const o={}; s.docs.forEach(d=>{ o[d.id]=d.data(); }); pendingM.forEach(m=>{ if(S.months[m]) o[m]=S.months[m]; }); S.months=o; render(); }, ()=>{}));
