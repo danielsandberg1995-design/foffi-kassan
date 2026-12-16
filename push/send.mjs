@@ -3,7 +3,7 @@
 // MODE=test: skicka en testnotis till alla telefoner som slagit på påminnelsen.
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { stockholm, targetMonth, isDue, missingIncomes, recipients } from './plan.mjs';
 
 const MODE = process.env.MODE || 'schedule';
