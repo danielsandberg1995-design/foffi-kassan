@@ -18,7 +18,7 @@ Firebase-inställningarna ligger i `public/config.js` (kopieras till `docs/confi
 
 ## Påminnelse om lönen (push-notiser)
 
-Den 23:e varje månad från kl 11 svensk tid får den som slagit på "Påminnelse om lönen" i inställningarna en notis, om hens lön för nästa månad inte är inlagd. Utskicket görs av GitHub Actions (`.github/workflows/lonepaminnelse.yml`, kod i `push/`) eftersom Firebase Spark inte har Cloud Functions.
+Den 23:e varje månad från kl 11 svensk tid får den som slagit på "Påminnelse om lönen" i inställningarna en notis, om hens lön för månaden inte är inlagd. Utskicket görs av GitHub Actions (`.github/workflows/lonepaminnelse.yml`, kod i `push/`) eftersom Firebase Spark inte har Cloud Functions.
 
 - Kräver repo-hemligheten `FIREBASE_SERVICE_ACCOUNT` (hela JSON-filen från Firebase → Projektinställningar → Tjänstkonton → Generera ny privat nyckel).
 - Första körningen skapar notisnycklarna (`server/vapid`, som appen inte kan läsa, och den publika i `config/push`).
