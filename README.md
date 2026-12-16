@@ -14,6 +14,8 @@ npm install
 node build.mjs   # bygger till docs/
 ```
 
+Appens namn, vilka personer som använder den och adressen står i `kassa.json`. Med en enda person i `personer` döljs allt som handlar om privat och gemensamt.
+
 Firebase-inställningarna ligger i `public/config.js` (kopieras till `docs/config.js`). De är inte hemliga: åtkomsten styrs av databasreglerna i `firestore.rules`, som klistras in i Firebase-konsolen.
 
 ## Påminnelse om lönen (push-notiser)
