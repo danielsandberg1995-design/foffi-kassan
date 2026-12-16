@@ -1,0 +1,10 @@
+{
+  "name": "foffi-push",
+  "private": true,
+  "type": "module",
+  "description": "Lönepåminnelse via webbpush, körs av GitHub Actions",
+  "dependencies": {
+    "firebase-admin": "^14.7.0",
+    "web-push": "^4.0.0"
+  }
+}
