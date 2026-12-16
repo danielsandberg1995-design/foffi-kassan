@@ -358,7 +358,7 @@ const pushId = () => { try{ return localStorage.getItem('foffi.pushId')||''; }ca
 let pushBusy = false;
 function pushRow(){
   const lbl = 'Påminnelse om lönen';
-  let sub = 'Den 23:e kl 11, om din lön för nästa månad inte är inlagd', ctl = '';
+  let sub = 'Den 23:e kl 11, om månadens lön inte är inlagd', ctl = '';
   if(isIOS() && !standalone()) sub = 'Öppna appen från hemskärmen för att kunna slå på den.';
   else if(!pushOK()) sub = 'Stöds inte i den här webbläsaren.';
   else if(Notification.permission==='denied') sub = 'Notiser är blockerade för appen i telefonens inställningar.';
