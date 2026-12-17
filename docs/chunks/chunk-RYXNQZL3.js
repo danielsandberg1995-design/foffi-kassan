@@ -1,0 +1,1 @@
+import{i as r}from"./chunk-7LAB7Q3W.js";import{c as o}from"./chunk-B3FBPMKJ.js";o();var M=15e3,e=5e3;function m(t,n){if(!(t>=e))throw new r(`${n} must be at least ${e}ms (got ${t}); to run without memory sync, pass \`memorySyncIntervalMs: null\` to the worker instead`)}export{M as a,e as b,m as c};

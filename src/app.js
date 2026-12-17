@@ -1,5 +1,10 @@
 import { createFirebase, createDemo } from './store.js';
 
+/* Appens namn och personer kommer från kassa.json (läggs in av build.mjs) */
+const APP = __KASSA__;
+const PEOPLE = APP.personer;
+const SOLO = PEOPLE.length < 2;
+
 /* ---------- Konstanter ---------- */
 const CATS = [
   {id:'mat',name:'Mat & dagligvaror',color:'#2f7a4f',hint:'livsmedel, kaffe, mjölk, bröd, kött, frukt, barnmat, vanlig dryck'},
@@ -134,7 +139,7 @@ function render(force){
   $('#mlabel').textContent = mLabel(S.month);
   $('#tabs').innerHTML = TABS.map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k?'on':''}">${IC[k]}${l}</button>`).join('');
   let h = '';
-  if(S.kind==='demo') h += `<div class="banner info">Demoläge. Datan sparas bara i den här webbläsaren. Testa som ${S.uid==='demo-sofie'?'<a href="?demo=daniel">Daniel</a>':'<a href="?demo=sofie">Sofie</a>'}.</div>`;
+  if(S.kind==='demo') h += `<div class="banner info">Demoläge. Datan sparas bara i den här webbläsaren. ${SOLO?'':'Testa som '+PEOPLE.filter(n=>S.uid!=='demo-'+n.toLowerCase()).map(n=>`<a href="?demo=${esc(n.toLowerCase())}">${esc(n)}</a>`).join(' eller ')+'.'}</div>`;
   if(S.dbErr) h += `<div class="banner">${esc(S.dbErr)}</div>`;
   if(!S.cfgSeen) { v.innerHTML = h+'<div class="spinner"></div>'; return; }
   h += ({oversikt:vOverview, kvitton:vReceipts, manad:vMonth, sparande:vSavings})[S.tab]();
@@ -146,8 +151,8 @@ document.addEventListener('focusout',()=>setTimeout(()=>{ if(pendingRender) rend
 function vLogin(){
   return `<div class="login card">
     <img class="logo" src="icons/icon-192.png" alt="">
-    <h1>Foffi-kassan</h1>
-    <p class="note" style="margin:0 0 18px">Logga in med kontot som Daniel har skapat åt dig.</p>
+    <h1>${esc(APP.namn)}</h1>
+    <p class="note" style="margin:0 0 18px">Logga in med kontot som ${esc(APP.admin)} har skapat åt dig.</p>
     ${S.loginErr?`<div class="banner">${esc(S.loginErr)}</div>`:''}
     ${S.loginMsg?`<div class="banner info">${esc(S.loginMsg)}</div>`:''}
     <form id="loginform">
@@ -169,7 +174,7 @@ function vOverview(){
   const seg = [[c.fixed,'#a9b1ab','Räkningar'],[c.savPlan,'#7096bd','Sparande'],[c.spent,'#d4a64e','Utgifter'],[Math.max(c.left,0),'var(--green)','Kvar']];
   let h = '';
   if(!S.cfg) h += `<div class="card"><h2>Kom igång</h2><p class="note">Kassan är tom. Har du en exportfil från gamla kassan kan du läsa in den, annars bygger du budgeten under Månad.</p><div class="btnrow"><button class="btn" data-act="import">Läs in fil</button><button class="btn ghost" data-act="editbudget">Bygg budget</button></div></div>`;
-  if(S.uid && !S.me?.name) h += `<div class="card"><h2>Vem är du?</h2><p class="note">Dina privata utgifter ser bara du. Gemensamma utgifter, räkningar och sparande ser ni båda.</p><div class="seg"><button data-iam="Daniel">Daniel</button><button data-iam="Sofie">Sofie</button></div></div>`;
+  if(!SOLO && S.uid && !S.me?.name) h += `<div class="card"><h2>Vem är du?</h2><p class="note">Dina privata utgifter ser bara du. Gemensamma utgifter, räkningar och sparande ser ni båda.</p><div class="seg">${PEOPLE.map(n=>`<button data-iam="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>`;
   h += `<div class="card hero">
     <div class="lbl">Kvar i ${esc(mLabel(S.month).split(' ')[0])}${julChip()?`<span class="julnote">${julChip()}</span>`:''}</div>
     ${c.missingInc.length?`<div class="big muted">–</div><button class="linkbtn" data-goto="manad" style="padding:0">Fyll i ${c.missingInc.map(i=>esc(i.name.toLowerCase())).join(' och ')} för att se vad som är kvar</button>`:`<div class="big ${leftCls}">${kr(c.left)}</div><div class="sub">av ${kr(c.income)} i inkomster</div>`}
@@ -202,13 +207,13 @@ function vReceipts(){
     </div>
     ${catSelect(q.cat,'id="qa-cat" aria-label="Kategori" style="width:100%;margin-bottom:10px"')}
     <input class="txt" id="qa-desc" placeholder="Beskrivning (valfritt)" value="${esc(q.desc||'')}" style="margin-bottom:10px" autocomplete="off">
-    <div class="seg" style="margin-bottom:10px"><button type="button" data-qavis="private" class="${q.vis==='private'?'on':''}">${IC.lock}Privat</button><button type="button" data-qavis="shared" class="${q.vis==='shared'?'on':''}">${IC.users}Gemensamt</button></div>
+    ${SOLO?'':`<div class="seg" style="margin-bottom:10px"><button type="button" data-qavis="private" class="${q.vis==='private'?'on':''}">${IC.lock}Privat</button><button type="button" data-qavis="shared" class="${q.vis==='shared'?'on':''}">${IC.users}Gemensamt</button></div>`}
     <div class="field" style="border:0;padding:0 0 12px"><label class="note">Datum</label><input class="txt" type="date" id="qa-date" value="${esc(q.date||today())}" style="max-width:60%"></div>
     <button class="btn block" type="submit">Lägg till</button>
   </form>`;
   const sharedSum = sum(c.shared,r=>r.sum), mineSum = sum(c.mine,r=>r.sum);
   h += `<div class="card"><div class="sumhead"><h2>Utgifter i ${esc(mLabel(S.month).split(' ')[0])}</h2><span class="num">${kr(c.spent)}</span></div>
-    <div class="split"><span>Gemensamt <b class="num">${kr(sharedSum)}</b></span><span>Privat <b class="num">${kr(mineSum)}</b></span>${c.others.map(t=>`<span>${esc(t.name||'Den andra')} <b class="num">${kr(t.sum)}</b></span>`).join('')}</div>`;
+    ${SOLO?'':`<div class="split"><span>Gemensamt <b class="num">${kr(sharedSum)}</b></span><span>Privat <b class="num">${kr(mineSum)}</b></span>${c.others.map(t=>`<span>${esc(t.name||'Den andra')} <b class="num">${kr(t.sum)}</b></span>`).join('')}</div>`}`;
   const used = CATS.filter(k=>c.byCat[k.id]);
   let rec = [...c.rec].sort(byDate);
   if(S.filter!=='alla') rec = rec.filter(r=>(r.items||[]).some(i=>i.cat===S.filter));
@@ -230,7 +235,7 @@ function expRow(r){
 async function quickAdd(){
   const q=S.qa, amount=num($('#qa-amt')?.value), cat=$('#qa-cat')?.value||'ovrigt', desc=($('#qa-desc')?.value||'').trim(), date=$('#qa-date')?.value||today();
   if(!amount){ toast('Skriv ett belopp'); $('#qa-amt')?.focus(); return; }
-  const id = Date.now().toString(36)+uid(), isPriv = q.vis==='private';
+  const id = Date.now().toString(36)+uid(), isPriv = !SOLO && q.vis==='private';
   const doc = {store:desc, date, month:date.slice(0,7), total:null, payer:S.me?.name||'', items:[{name:desc||CAT[cat].name, amount, cat}], sum:Math.round(amount*100)/100, imgId:null, createdAt:Date.now(), updatedAt:Date.now()};
   try{
     if(isPriv){ await write(S.db.doc(`users/${S.uid}/receipts/${id}`).set(doc)); S.secrets=[...S.secrets.filter(r=>r.id!==id),{id,...doc}]; await syncTotals([doc.month]); }
@@ -306,7 +311,7 @@ function vBudgetEdit(){
   h += `<div class="card"><h2>Inkomster</h2>${d.incomes.map((i,k)=>`<div class="field"><label><input class="txt" data-b="incomes.${k}.name" value="${esc(i.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="incomes.${k}.monthly" ${i.monthly?'checked':''}>Varierar varje månad</label></label>
     ${i.monthly?'':`<input class="amt" inputmode="decimal" data-b="incomes.${k}.amount" value="${i.amount??''}">`}<button class="x" data-del="incomes.${k}">×</button></div>`).join('')}
     <button class="btn ghost small" data-add="incomes">+ Inkomst</button></div>`;
-  const groups = owners.length?owners:['Daniel','Sofie'];
+  const groups = owners.length?owners:(SOLO?['Gemensamt']:PEOPLE);
   groups.forEach(o=>{
     const rows = d.costs.map((x,k)=>({x,k})).filter(r=>(r.x.owner||'Gemensamt')===o);
     h += `<div class="card"><h2>Räkningar, ${esc(o)}</h2>${rows.map(({x,k})=>`<div class="field"><label><input class="txt" data-b="costs.${k}.name" value="${esc(x.name)}"><label class="check" style="margin-top:6px"><input type="checkbox" data-b="costs.${k}.variable" ${x.variable?'checked':''}>Rörlig</label></label>
@@ -326,8 +331,8 @@ function drawSettings(){
   if(!S.settingsOpen) return;
   const key = aiKey(), jt = julPref();
   $('#sheet').innerHTML = `<div class="head"><h2>Inställningar</h2><button class="x" data-act="closesettings" aria-label="Stäng">×</button></div>
-    <div class="field"><label>Jag är</label><div class="seg" style="flex:1">${['Daniel','Sofie'].map(n=>`<button data-iam="${n}" class="${S.me?.name===n?'on':''}">${n}</button>`).join('')}</div></div>
-    <div class="field"><label>Dela summan av mina privata utgifter<span class="s">Den andra ser bara en summa per månad, aldrig vad eller var.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>
+    ${SOLO?'':`<div class="field"><label>Jag är</label><div class="seg" style="flex:1">${PEOPLE.map(n=>`<button data-iam="${esc(n)}" class="${S.me?.name===n?'on':''}">${esc(n)}</button>`).join('')}</div></div>
+    <div class="field"><label>Dela summan av mina privata utgifter<span class="s">Den andra ser bara en summa per månad, aldrig vad eller var.</span></label><input type="checkbox" data-share style="width:22px;height:22px;accent-color:var(--green)" ${S.me?.shareTotal?'checked':''}></div>`}
     <div class="field"><label>Dölj belopp<span class="s">När du visar appen för någon. Gäller bara den här telefonen.</span></label><input type="checkbox" data-hide style="width:22px;height:22px;accent-color:var(--green)" ${hideNums()?'checked':''}></div>
     ${pushRow()}
     <div class="field"><label>Utseende<span class="s">Auto följer telefonens inställning</span></label><div class="seg" style="flex:none">${[['auto','Auto'],['light','Ljust'],['dark','Mörkt']].map(([v,l])=>`<button data-theme="${v}" class="${themePref()===v?'on':''}">${l}</button>`).join('')}</div></div>
@@ -440,7 +445,7 @@ document.addEventListener('click', async e=>{
   if(t.dataset.filter){ S.filter=t.dataset.filter; render(true); return; }
   if(t.dataset.open){ const s=S.secrets.find(r=>r.id===t.dataset.open); openReceipt(s?{...s,priv:true}:S.receipts.find(r=>r.id===t.dataset.open)); return; }
   if(t.dataset.del){ const [a,k]=t.dataset.del.split('.'); S.draft[a].splice(+k,1); render(true); return; }
-  if(t.dataset.add){ const a=t.dataset.add; const o={id:uid(),name:'',amount:0}; if(a==='costs'){o.owner=t.dataset.owner||'Daniel';o.variable=false;} if(a==='savings')o.setup=false; if(a==='incomes'){o.monthly=true; delete o.amount;} S.draft[a].push(o); render(true); return; }
+  if(t.dataset.add){ const a=t.dataset.add; const o={id:uid(),name:'',amount:0}; if(a==='costs'){o.owner=t.dataset.owner||PEOPLE[0];o.variable=false;} if(a==='savings')o.setup=false; if(a==='incomes'){o.monthly=true; delete o.amount;} S.draft[a].push(o); render(true); return; }
   if(t.dataset.qavis){ S.qa.vis=t.dataset.qavis; try{localStorage.setItem('kassan.vis',S.qa.vis)}catch(_){ } document.querySelectorAll('[data-qavis]').forEach(b=>b.classList.toggle('on',b.dataset.qavis===S.qa.vis)); return; }
   if(t.dataset.vis){ ED.vis=t.dataset.vis; try{localStorage.setItem('kassan.vis',ED.vis)}catch(_){ } drawEditor(); return; }
   if(t.dataset.iam){ saveMe({name:t.dataset.iam}); return; }
@@ -514,7 +519,7 @@ async function loadImage(ed){
     if(ED===ed && d?.data){ ed.imgSrc = d.data; drawEditor(); }
   }catch(_){}
 }
-function defVis(){ try{ return localStorage.getItem('kassan.vis')||'private'; }catch(_){ return 'private'; } }
+function defVis(){ if(SOLO) return 'shared'; try{ return localStorage.getItem('kassan.vis')||'private'; }catch(_){ return 'private'; } }
 function openReceipt(r){ if(!r) return; newEditor(r); if(!ED.items.length){ ED.items.push({name:r.store||'',amount:r.sum,cat:'ovrigt'}); drawEditor(); } }
 function closeSheet(){ S.settingsOpen=false; $('#scrim').classList.add('hidden'); document.body.style.overflow=''; if(ED?.preview) URL.revokeObjectURL(ED.preview); ED=null; }
 function catSelect(val, attr){ return `<select ${attr}>${CATS.map(c=>`<option value="${c.id}" ${c.id===val?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`; }
@@ -528,8 +533,8 @@ function drawEditor(){
   if(ED.busy){ h += `<div class="spinner"></div><p class="note" style="text-align:center">${esc(ED.busy)}</p>`; $('#sheet').innerHTML=h; return; }
   h += `<div class="field"><label>Beskrivning</label><input class="txt" style="max-width:60%" data-i="h.store" value="${esc(ED.store)}" placeholder="Valfritt"></div>
     <div class="field"><label>Datum</label><input class="txt" style="max-width:60%" type="date" data-i="h.date" value="${esc(ED.date)}"></div>
-    <div style="padding:10px 0"><div class="seg"><button data-vis="private" class="${ED.vis==='private'?'on':''}">${IC.lock}Privat</button><button data-vis="shared" class="${ED.vis==='shared'?'on':''}">${IC.users}Gemensamt</button></div>
-    <div class="note" style="margin-top:6px">${ED.vis==='private'?(S.me?.shareTotal?'Bara du ser utgiften. Den andra ser bara din summa för månaden.':'Bara du ser utgiften.'):'Ni ser båda utgiften.'}</div></div>
+    ${SOLO?'':`<div style="padding:10px 0"><div class="seg"><button data-vis="private" class="${ED.vis==='private'?'on':''}">${IC.lock}Privat</button><button data-vis="shared" class="${ED.vis==='shared'?'on':''}">${IC.users}Gemensamt</button></div>
+    <div class="note" style="margin-top:6px">${ED.vis==='private'?(S.me?.shareTotal?'Bara du ser utgiften. Den andra ser bara din summa för månaden.':'Bara du ser utgiften.'):'Ni ser båda utgiften.'}</div></div>`}
     ${ED.hasW?`<div class="field"><label>Garanti<span class="s">Spara kvittot som garantibevis och välj tid per vara</span></label><input type="checkbox" data-hw style="width:22px;height:22px;accent-color:var(--green)" ${ED.hasW?'checked':''}></div>`:''}
     <h3>Rader</h3>`;
   if(ED.items.length>1) h += `<div class="field"><label class="note">Sätt alla rader till</label>${catSelect('', 'data-i="all.cat"').replace('<select','<select style="max-width:55%"').replace('>','><option value="" selected disabled>Välj…</option>')}</div>`;
@@ -612,7 +617,7 @@ async function saveReceipt(){
   ed.busy='Sparar…'; drawEditor();
   try{
     const id = ed.id || (Date.now().toString(36)+uid());
-    const isPriv = ed.vis==='private';
+    const isPriv = !SOLO && ed.vis==='private';
     const myImg = id => `users/${S.uid}/images/${id}`, sharedImg = id => `images/${id}`;
     let imgId = ed.imgId;
     if(ed.blob && !imgId){
@@ -683,7 +688,7 @@ async function saveCfg(){
 function exportData(){
   const out = {format:'foffi-kassan-export', version:1, exportedAt:new Date().toISOString(), config:S.cfg, months:S.months, receipts:S.receipts.map(({...r})=>r)};
   const blob = new Blob([JSON.stringify(out,null,1)],{type:'application/json'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'foffi-kassan-'+today()+'.json'; document.body.appendChild(a); a.click(); a.remove();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = APP.namn.toLowerCase().replace(/[^a-z0-9åäö]+/g,'-')+'-'+today()+'.json'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
 }
 async function importData(d){
@@ -730,7 +735,7 @@ function listen(){
   const db=S.db, u=S.unsub;
   S.cfgSeen=false; S.dbErr=null;
   const timer = setTimeout(()=>{ if(!S.cfgSeen){ S.dbErr='Ingen kontakt med databasen. Kontrollera uppkopplingen.'; S.cfgSeen=true; render(true);} },10000);
-  const denied = e => e?.code==='permission-denied' ? 'Ditt konto har inte behörighet till kassan. Be Daniel lägga till din e-post.' : null;
+  const denied = e => e?.code==='permission-denied' ? 'Ditt konto har inte behörighet till kassan. Be '+APP.admin+' lägga till din e-post.' : null;
   u.push(db.doc('config/budget').onSnapshot(s=>{ clearTimeout(timer); if(S.dbErr&&S.dbErr.startsWith('Datan')) S.dbErr=null; S.cfg = s.exists ? s.data() : null; S.cfgSeen=true; render(); }, e=>{ clearTimeout(timer); S.dbErr=denied(e)||('Kunde inte läsa budgeten ('+e.code+').'); S.cfgSeen=true; render(); }));
   u.push(db.collection('months').onSnapshot(s=>{ const o={}; s.docs.forEach(d=>{ o[d.id]=d.data(); }); pendingM.forEach(m=>{ if(S.months[m]) o[m]=S.months[m]; }); S.months=o; render(); }, ()=>{}));
   u.push(db.collection('receipts').onSnapshot(s=>{ S.receipts = s.docs.map(d=>({id:d.id,...d.data()})); render(); }, e=>{ S.dbErr=denied(e)||('Kunde inte läsa kvitton ('+e.code+').'); render(); }));
@@ -748,12 +753,12 @@ async function start(){
   const conf = window.FOFFI_FIREBASE;
   let backend;
   try{
-    if(demo!=null) backend = createDemo(demo==='sofie'?'sofie':'daniel');
+    if(demo!=null) backend = createDemo(PEOPLE.map(n=>n.toLowerCase()).find(n=>n===demo.toLowerCase())||PEOPLE[0].toLowerCase());
     else if(conf && conf.apiKey) backend = await createFirebase(conf);
   }catch(e){ console.error(e); }
   if(!backend){
     S.authReady=true; S.user=null;
-    $('#view').innerHTML = `<div class="login card"><img class="logo" src="icons/icon-192.png" alt=""><h1>Foffi-kassan</h1><p class="note">Appen är inte kopplad till någon databas än.</p><p><a class="btn ghost" href="?demo=daniel">Prova demoläget</a></p></div>`;
+    $('#view').innerHTML = `<div class="login card"><img class="logo" src="icons/icon-192.png" alt=""><h1>${esc(APP.namn)}</h1><p class="note">Appen är inte kopplad till någon databas än.</p><p><a class="btn ghost" href="?demo=${esc(PEOPLE[0].toLowerCase())}">Prova demoläget</a></p></div>`;
     return;
   }
   S.db=backend.db; S.auth=backend.auth; S.kind=backend.kind;
