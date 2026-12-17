@@ -277,12 +277,6 @@ function vMonth(){
     <label class="check" style="flex:none"><input type="checkbox" data-m="sav.${esc(s.id)}" ${s.done?'checked':''}>Överfört</label></div>`; });
   h += `<div class="totrow"><span>Överfört</span><span class="num">${kr(c.savDone)} av ${kr(c.savPlan)}</span></div></div>`;
 
-  // Månadsavslut
-  h += `<div class="card"><h2>Månadsavslut</h2>
-    <div class="field"><label>Kvar på kontot dagen före nästa lön<span class="s">Förväntat kvar: ${kr(c.expectedEnd)}</span></label>
-    <input class="amt" inputmode="decimal" data-m="endBalance" value="${md.endBalance??''}" placeholder="0"></div>
-    ${c.leak!=null?`<div class="totrow"><span>${c.leak>0?'Saknas utan förklaring':'Bättre än väntat'}</span><span class="num ${c.leak>0?'neg':'pos'}">${kr(Math.abs(c.leak))}</span></div>`:''}
-  </div>`;
   h += `<button class="btn ghost block" data-act="editbudget">Ändra budget</button>`;
   return h;
 }
