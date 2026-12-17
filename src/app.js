@@ -191,9 +191,6 @@ function vOverview(){
   c.others.forEach(t=>{ h += `<div class="row"><div class="n">${esc(t.name||'Den andra')}s privata utgifter<div class="s">Bara summan delas</div></div><div class="v">${kr(t.sum)}</div></div>`; });
   h += `<p class="note foot">Gemensamma utgifter${c.mine.length?' och dina privata':''}.${c.others.length?'':' Den andras privata utgifter räknas bara med om hen delar sin summa.'}</p></div>`;
 
-  if(c.rec.length){
-    h += `<div class="card"><h2>Senaste utgifterna</h2>${[...c.rec].sort(byDate).slice(0,4).map(expRow).join('')}<button class="linkbtn more" data-tab="kvitton">Visa alla</button></div>`;
-  }
   return h;
 }
 const byDate = (a,b)=> (b.date||'').localeCompare(a.date||'') || (b.createdAt||0)-(a.createdAt||0);
