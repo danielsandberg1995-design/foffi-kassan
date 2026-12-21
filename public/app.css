@@ -140,6 +140,5 @@ input::placeholder{color:var(--mute);opacity:.85}
 #login .btn{width:100%;margin:20px 0 8px}
 .mark{width:96px;height:120px;display:flex;flex-direction:column;border-bottom:3px solid var(--ink)}
 .mark i{background:#1f7a4d;flex:5}.mark i:nth-child(2){background:#e6b53c;flex:3}.mark i:nth-child(3){background:#c23b3b;flex:2}.mark i:nth-child(4){background:none;flex:6}
-.hidenum .amt{color:transparent;text-shadow:0 0 10px var(--mute)}
 @media(max-height:700px){#amount{font-size:52px;padding:8px 20px}.keys button{height:42px}}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}

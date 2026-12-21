@@ -50,15 +50,16 @@ export async function createFirebase(config) {
 }
 
 /* ---------- Demo: allt sparas i localStorage, delat mellan flikar ---------- */
-export function createDemo(who, seed) {
+/* keep=false: inget läses från eller sparas i webbläsaren */
+export function createDemo(who, seed, keep = true) {
   const KEY = 'kassan.demo.v2';
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || seed || {}; } catch (_) { return seed || {}; } };
+  const load = () => { if (!keep) return JSON.parse(JSON.stringify(seed)); try { return JSON.parse(localStorage.getItem(KEY)) || seed || {}; } catch (_) { return seed || {}; } };
   let data = load();
   const subs = new Set();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} subs.forEach((f) => f()); };
-  window.addEventListener('storage', (e) => { if (e.key === KEY) { data = load(); subs.forEach((f) => f()); } });
+  const save = () => { if (keep) try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} subs.forEach((f) => f()); };
+  if (keep) window.addEventListener('storage', (e) => { if (e.key === KEY) { data = load(); subs.forEach((f) => f()); } });
   const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
-  const sub = (fn) => { subs.add(fn); setTimeout(fn, 0); return () => subs.delete(fn); };
+  const sub = (fn) => { subs.add(fn); setTimeout(() => subs.has(fn) && fn(), 0); return () => subs.delete(fn); };
   const db = {
     doc: (p) => ({
       set: async (d) => { data[p] = clone(d); save(); },

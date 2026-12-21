@@ -1,4 +1,5 @@
 import { createFirebase, createDemo } from './store.js';
+import { hittepa } from './hittepa.js';
 import { APP, PEOPLE, SOLO, CATS, CAT, S, cfg, calc, store, num, sum, today, nowYM, shiftM, uid, sleep, write, connect, setMonth, saveExpense, deleteExpense, saveMe, saveCfg, exportObj, readImport, runImport, listen, stopListening } from './data.js';
 
 /* Kassan visar månadens pengar som en enda hög: utgifterna är färgade lager uppifrån, det tomma under är det som är kvar.
@@ -7,8 +8,9 @@ import { APP, PEOPLE, SOLO, CATS, CAT, S, cfg, calc, store, num, sum, today, now
 /* ---------- Hjälpare ---------- */
 const $ = s=>document.querySelector(s);
 const nf = new Intl.NumberFormat('sv-SE',{maximumFractionDigits:0});
-const hidden = () => store.get('foffi.hide')==='1';
-const tal = n => hidden() ? '•••' : nf.format(Math.round(n)).replace(/−/,'-');
+/* Påhittade siffror: appen visar ett låtsashushåll och rör aldrig den riktiga databasen */
+const fake = () => store.get('foffi.hide')==='1';
+const tal = n => nf.format(Math.round(n)).replace(/−/,'-');
 const kr = n => n==null||isNaN(n) ? '–' : tal(n)+' kr';
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mName = m => new Date(m+'-15T12:00').toLocaleDateString('sv-SE',{month:'long'});
@@ -145,7 +147,7 @@ function countTo(v, from){
   cancelAnimationFrame(shown.raf); shown.left=v;
   const el=$('#big'); if(!el) return;
   if(v==null){ el.textContent='–'; return; }
-  if(from==null||from===v||hidden()||calm()){ el.textContent=tal(v); return; }
+  if(from==null||from===v||calm()){ el.textContent=tal(v); return; }
   const t0=performance.now(), T=750;
   const step=t=>{ const k=Math.min(1,Math.max(0,(t-t0)/T)), e=1-(1-k)**3; if($('#big')) $('#big').textContent=tal(from+(v-from)*e); if(k<1) shown.raf=requestAnimationFrame(step); };
   el.textContent=tal(from); shown.raf=requestAnimationFrame(step);
@@ -154,7 +156,7 @@ new ResizeObserver(()=>{ if(document.body.dataset.view==='kassan') drawPile(); }
 
 /* ---------- Planen: uträkningen ---------- */
 const field = (label, sub, ctl) => `<div class="f"><label>${label}${sub?`<small>${sub}</small>`:''}</label>${ctl}</div>`;
-const amt = (attr, v, ph, name) => `<input class="amt" inputmode="decimal" autocomplete="off" aria-label="${esc(name)}" ${attr} value="${v??''}" placeholder="${hidden()?'':ph??''}">`;
+const amt = (attr, v, ph, name) => `<input class="amt" inputmode="decimal" autocomplete="off" aria-label="${esc(name)}" ${attr} value="${v??''}" placeholder="${ph??''}">`;
 function drawPlan(){
   if(U.edit){ drawEdit(); return; }
   const c=calc(S.month), md=c.md, prev=S.months[shiftM(S.month,-1)]||{}, was=v=>v!=null?`Förra månaden ${kr(v)}`:'';
@@ -256,6 +258,7 @@ async function saveRec(){
     /* Arket stängs först när utgiften är sparad, så inget ser ut att vara sparat som inte är det */
     const btn=$('.save'); btn.disabled=true; btn.textContent='Sparar…';
     const r=await saveExpense(now, e.old);
+    if(E!==e) return;
     E=null; S.month=r.month; U.tab='kassan'; closeSheet();
     if(e.old) toast('Sparat'); else toast(`${kr(r.sum)} på ${CAT[items[0].cat].name.toLowerCase()}`, ()=>removeRec(r));
   }catch(x){ e.busy=false; if(E===e) drawAdd(); toast('Kunde inte spara: '+(x.message||x.code)); }
@@ -270,12 +273,12 @@ function drawSettings(){
   const seg=(k,o)=>`<div class="seg" role="group">${o.map(([v,l])=>`<button data-pref="${k}:${v}" aria-pressed="${pref(k)===v}">${l}</button>`).join('')}</div>`;
   const tick=(name,sub,attr,on)=>`<label class="f tick"><span>${name}<small>${sub}</small></span><input type="checkbox" ${attr} ${on?'checked':''}><i>${IC.ok}</i></label>`;
   $('#sheet').innerHTML=head('Inställningar')
-    +(SOLO?'':field('Jag är','',`<div class="seg" role="group">${PEOPLE.map(n=>`<button data-iam="${esc(n)}" aria-pressed="${S.me?.name===n}">${esc(n)}</button>`).join('')}</div>`)
+    +(SOLO||fake()?'':field('Jag är','',`<div class="seg" role="group">${PEOPLE.map(n=>`<button data-iam="${esc(n)}" aria-pressed="${S.me?.name===n}">${esc(n)}</button>`).join('')}</div>`)
       +tick('Dela summan av mina privata utgifter','Den andra ser bara en summa per månad','data-share',S.me?.shareTotal))
-    +tick('Dölj belopp','När du visar appen för någon','data-hide',hidden())
-    +(window.KASSA_DEMO?'':pushRow())+field('Utseende','',seg('theme',[['auto','Auto'],['light','Ljust'],['dark','Mörkt']]))
+    +tick('Påhittade siffror','När du visar appen för någon. Inget du ändrar då sparas.','data-hide',fake())
+    +(window.KASSA_DEMO||fake()?'':pushRow())+field('Utseende','',seg('theme',[['auto','Auto'],['light','Ljust'],['dark','Mörkt']]))
     +field('Jultema','1 december till 6 januari',seg('jul',[['auto','Auto'],['on','På'],['off','Av']]))
-    +(window.KASSA_DEMO?'':field('Säkerhetskopia','Allt utom det privata','<button class="link" data-act="export">Spara</button><button class="link" data-act="import">Läs in</button>')
+    +(window.KASSA_DEMO?'':(fake()?'':field('Säkerhetskopia','Allt utom det privata','<button class="link" data-act="export">Spara</button><button class="link" data-act="import">Läs in</button>'))
     +field('Inloggad som',esc(S.user?.email||''),'<button class="link" data-act="logout">Logga ut</button>'));
 }
 /* ---------- Notiser (påminnelse om lönen) ---------- */
@@ -376,7 +379,7 @@ document.addEventListener('input', e=>{
   else if(d.r){ const [k,f]=d.r.split('.'); E.rows[+k][f]=f==='amount'?num(t.value):t.value; }
   else if(t.id==='e-desc') E.desc=t.value; else if(t.id==='e-date') E.date=t.value;
   else if(d.share!=null) saveMe({shareTotal:t.checked});
-  else if(d.hide!=null){ store.set('foffi.hide', t.checked?'1':'0'); document.body.classList.toggle('hidenum',t.checked); render(); }
+  else if(d.hide!=null){ store.set('foffi.hide', t.checked?'1':'0'); pickDb(); }
 });
 document.addEventListener('submit', async e=>{
   e.preventDefault(); if(e.target.id!=='loginform') return;
@@ -397,19 +400,31 @@ let tx=null; $('#pile').addEventListener('touchstart',e=>{ tx=[e.touches[0].clie
 $('#pile').addEventListener('touchend',e=>{ if(!tx) return; const x=e.changedTouches[0].clientX-tx[0], y=e.changedTouches[0].clientY-tx[1]; tx=null; if(Math.abs(x)>60&&Math.abs(x)>2*Math.abs(y)) step(x<0?1:-1); },{passive:true});
 
 /* ---------- Start ---------- */
+let realDb=null;
+/* Välj riktig eller påhittad data. Allt som är påbörjat släpps, så inget påhittat kan sparas på riktigt eller tvärtom. */
+function pickDb(){
+  const u=S.user, f=!!u&&fake(), name=S.me?.name;
+  toastUndo=null; $('#toast').classList.remove('on'); E=null; U.edit=null; waiting=false; shown.month=null;
+  S.uid = f?'hittepa':u?.uid||null;
+  S.db = f?createDemo('hittepa', hittepa(S.uid,name), false).db:realDb;
+  Object.assign(S,{me:null, secrets:[], cfg:null, cfgSeen:false, months:{}, receipts:[], ptotals:[]});
+  if(f && (S.month>nowYM() || S.month<shiftM(nowYM(),-5))) S.month=nowYM();
+  $('#sample').hidden = !f && S.kind!=='demo';
+  if(u) listen(); else stopListening();
+  render();
+}
 async function start(){
   connect({render, toast});
-  document.body.classList.toggle('hidenum', hidden()); applyTheme();
-  document.title=APP.namn; $('#sample').hidden=window.KASSA_DEMO==null&&!/[?&]demo/.test(location.search); gotoFromUrl(location.href);
+  applyTheme();
+  document.title=APP.namn; gotoFromUrl(location.href);
   const demo = window.KASSA_DEMO || new URLSearchParams(location.search).get('demo'), conf=window.FOFFI_FIREBASE;
   let b;
   try{ if(demo!=null) b=createDemo(PEOPLE.map(n=>n.toLowerCase()).find(n=>n===demo.toLowerCase())||PEOPLE[0].toLowerCase(), window.KASSA_SEED); else if(conf?.apiKey) b=await createFirebase(conf); }catch(e){ console.error(e); }
   if(!b){ S.authReady=true; S.noDb=true; render(); return; }
-  S.db=b.db; S.auth=b.auth; S.kind=b.kind;
+  realDb=b.db; S.auth=b.auth; S.kind=b.kind;
   S.auth.onChange(u=>{
-    Object.assign(S,{authReady:true, user:u, uid:u?.uid||null, me:null, secrets:[], cfg:null, cfgSeen:false, months:{}, receipts:[], ptotals:[]}); U.edit=null; shown.month=null;
-    if(u) listen(); else stopListening();
-    render();
+    S.authReady=true; S.user=u; if(!u) store.set('foffi.hide',null);
+    pickDb();
   });
 }
 start();
