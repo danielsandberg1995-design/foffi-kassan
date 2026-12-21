@@ -4,10 +4,12 @@
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import * as webpush from 'web-push';
+import fs from 'node:fs';
 import { stockholm, targetMonth, isDue, missingIncomes, recipients } from './plan.mjs';
 
 const MODE = process.env.MODE || 'schedule';
-const APP_URL = 'https://danielsandberg1995-design.github.io/foffi-kassan/';
+const K = JSON.parse(fs.readFileSync(new URL('../kassa.json', import.meta.url), 'utf8'));
+const APP_URL = K.adress;
 if (!process.env.FIREBASE_SERVICE_ACCOUNT) { console.error('Saknar hemligheten FIREBASE_SERVICE_ACCOUNT.'); process.exit(1); }
 initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 const db = getFirestore();
@@ -50,7 +52,7 @@ console.log(`Svensk tid ${now.y}-${now.m}-${now.d} kl ${now.h}. ${subs.length} t
 
 if (MODE === 'test') {
   let ok = 0;
-  for (const s of subs) ok += await send(s, { title: 'Foffi-kassan', body: 'Testnotis. Påminnelsen om lönen fungerar.', tag: 'test', url: APP_URL });
+  for (const s of subs) ok += await send(s, { title: K.namn, body: 'Testnotis. Påminnelsen om lönen fungerar.', tag: 'test', url: APP_URL });
   console.log(subs.length ? `Testnotis skickad till ${ok} av ${subs.length}.` : 'Inga telefoner har slagit på påminnelsen än.');
   process.exit(0);
 }
@@ -64,6 +66,6 @@ const [cfg, month] = await Promise.all([db.doc('config/budget').get(), db.doc('m
 const missing = missingIncomes(cfg.data(), month.data());
 console.log(`Saknas för ${t.key}:`, missing.map((i) => i.name).join(', ') || 'inget');
 let sent = 0;
-for (const r of recipients(missing, subs, t.name)) sent += await send(r.sub, { title: 'Foffi-kassan', body: r.body, tag: 'lon-' + t.key, url: `${APP_URL}?m=${t.key}#manad` });
+for (const r of recipients(missing, subs, t.name)) sent += await send(r.sub, { title: K.namn, body: r.body, tag: 'lon-' + t.key, url: `${APP_URL}?m=${t.key}#manad` });
 await logRef.set({ [t.key]: { at: new Date().toISOString(), missing: missing.map((i) => i.name), sent } }, { merge: true });
 console.log(`Klart. ${sent} påminnelse(r) skickade.`);

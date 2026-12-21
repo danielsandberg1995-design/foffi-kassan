@@ -50,12 +50,12 @@ export async function createFirebase(config) {
 }
 
 /* ---------- Demo: allt sparas i localStorage, delat mellan flikar ---------- */
-export function createDemo(who) {
-  const KEY = 'foffi.demo.v1';
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
+export function createDemo(who, seed) {
+  const KEY = 'kassan.demo.v2';
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || seed || {}; } catch (_) { return seed || {}; } };
   let data = load();
   const subs = new Set();
-  const save = () => { localStorage.setItem(KEY, JSON.stringify(data)); subs.forEach((f) => f()); };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} subs.forEach((f) => f()); };
   window.addEventListener('storage', (e) => { if (e.key === KEY) { data = load(); subs.forEach((f) => f()); } });
   const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
   const sub = (fn) => { subs.add(fn); setTimeout(fn, 0); return () => subs.delete(fn); };

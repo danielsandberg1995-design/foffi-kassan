@@ -1,7 +1,7 @@
 // Service worker: appskalet fungerar offline. Datan synkas av Firebase själv.
-const VERSION = 'mxs3lizk';
+const VERSION = 'mxxsfrfr';
 const CACHE = 'foffi-' + VERSION;
-const SHELL = ["./","./app.css","./app.js","./chunks/chunk-6DHFEWGX.js","./chunks/chunk-ISWPALFV.js","./chunks/chunk-PUM6ZUB5.js","./chunks/chunk-Y2DNMRPB.js","./chunks/index.esm-JZLRLQAJ.js","./chunks/index.esm-TL4UH6YI.js","./chunks/index.esm-XWMO7OBR.js","./chunks/node.browser-6LDTGH3G.js","./chunks/node.browser-ZAH4DMHD.js","./icons/apple-touch-icon.png","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./index.html","./manifest.webmanifest"];
+const SHELL = ["./","./app.css","./app.js","./chunks/chunk-D3SQP4QF.js","./chunks/chunk-TX2GQKHS.js","./chunks/index.esm-3PRD5RRG.js","./chunks/index.esm-DLENGDZ6.js","./chunks/index.esm-PEBVXX3U.js","./familjen-LICENSE.txt","./familjen.woff2","./icons/apple-touch-icon.png","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./index.html","./manifest.webmanifest"];
 self.addEventListener('install', e => {
   // cache: 'reload' – hämta alltid färskt från servern, aldrig från webbläsarens HTTP-cache
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => fetch(new Request(u, { cache: 'reload' })).then(r => { if (r.ok) return c.put(u, r); })))).then(() => self.skipWaiting()));
