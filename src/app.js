@@ -164,8 +164,8 @@ function drawPlan(){
   const owners=[...new Set(c.costs.map(x=>x.owner))];
   $('#plan').innerHTML = `
     ${part('inc','','Inkomster',c.income, need.inc?`${need.inc} kvar att fylla i`:'', ()=>c.inc.map(i=>field(esc(i.name), i.monthly?was(prev.inc?.[i.id]):'Samma varje månad', amt(`data-m="inc.${esc(i.id)}"`, md.inc?.[i.id], i.monthly?'':i.amount, i.name))).join('')||'<p>Inga inkomster i planen än.</p>')}
-    ${part('cost','-','Räkningar',c.fixed, need.cost?`${need.cost} väntar på faktura`:'', ()=>owners.map(o=>{ const xs=c.costs.filter(x=>x.owner===o);
-      return `<h3><span>${esc(o)}</span><span>${kr(sum(xs,x=>x.val))}</span></h3>`+xs.filter(x=>x.variable).map(x=>field(esc(x.name), was(prev.var?.[x.id]), amt(`data-m="var.${esc(x.id)}"`, md.var?.[x.id], x.amount, x.name))).join('')+xs.filter(x=>!x.variable).map(x=>`<div class="f fast"><span>${esc(x.name)}</span><span>${tal(x.val)}</span></div>`).join(''); }).join('')||'<p>Inga räkningar i planen än.</p>')}
+    ${part('cost','-','Utgifter',c.fixed, need.cost?`${need.cost} väntar på faktura`:'', ()=>owners.map(o=>{ const xs=c.costs.filter(x=>x.owner===o);
+      return `<h3><span>${esc(o)}</span><span>${kr(sum(xs,x=>x.val))}</span></h3>`+xs.filter(x=>x.variable).map(x=>field(esc(x.name), was(prev.var?.[x.id]), amt(`data-m="var.${esc(x.id)}"`, md.var?.[x.id], x.amount, x.name))).join('')+xs.filter(x=>!x.variable).map(x=>`<div class="f fast"><span>${esc(x.name)}</span><span>${tal(x.val)}</span></div>`).join(''); }).join('')||'<p>Inga utgifter i planen än.</p>')}
     ${part('sav','-','Sparande',c.savPlan, c.sav.length?`${c.sav.filter(s=>s.done).length} av ${c.sav.length} överförda`:'', ()=>c.sav.map(s=>`<label class="f tick"><span>${esc(s.name)}<small>${kr(s.amount)}${s.setup?'':', autogiro saknas'}</small></span><input type="checkbox" data-m="sav.${esc(s.id)}" ${s.done?'checked':''}><i>${IC.ok}</i></label>`).join('')+savedSoFar())}
     <div class="sumrow total"><span>Att leva på</span><b data-t="live">${tal(c.live)}</b></div>
     <button class="btn quiet" data-act="editbudget">Ändra planen</button>`;
@@ -185,7 +185,7 @@ function drawEdit(){
   const owners=[...new Set([...d.costs.map(x=>x.owner||'Gemensamt'), ...(d.costs.length?[]:SOLO?['Gemensamt']:PEOPLE)])];
   $('#plan').innerHTML=`<h1>Ändra planen</h1><p>Beloppen som varje månad utgår från.</p>
     <h2>Inkomster</h2>${d.incomes.map((x,k)=>row('incomes',k,x,'monthly','Varierar, fylls i varje månad',!x.monthly)).join('')}<button class="link" data-add="incomes">Lägg till inkomst</button>
-    ${owners.map(o=>`<h2>Räkningar, ${esc(o)}</h2>${d.costs.map((x,k)=>(x.owner||'Gemensamt')===o?row('costs',k,x,'variable','Varierar, fylls i när fakturan kommer'):'').join('')}<button class="link" data-add="costs" data-owner="${esc(o)}">Lägg till räkning</button>`).join('')}
+    ${owners.map(o=>`<h2>Utgifter, ${esc(o)}</h2>${d.costs.map((x,k)=>(x.owner||'Gemensamt')===o?row('costs',k,x,'variable','Varierar, fylls i när fakturan kommer'):'').join('')}<button class="link" data-add="costs" data-owner="${esc(o)}">Lägg till utgift</button>`).join('')}
     <h2>Sparande</h2>${d.savings.map((x,k)=>row('savings',k,x,'setup','Autogiro uppsatt')).join('')}<button class="link" data-add="savings">Lägg till sparande</button>
     <h2>Tak per kategori</h2><p>Valfritt.</p>${CATS.map(k=>`<div class="f"><label><i class="sw" style="background:${k.color}"></i>${esc(k.name)}</label>${amt(`data-b="catBudgets.${k.id}"`,d.catBudgets?.[k.id],'','Tak för '+k.name)}</div>`).join('')}
     <div class="savebar"><button class="btn" data-act="savecfg">Spara planen</button><button class="btn quiet" data-act="cancelcfg">Avbryt</button></div>`;
