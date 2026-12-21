@@ -60,35 +60,40 @@ export function setMonth(m, path, val){
   const [a,b] = path.split('.');
   if(b){ md[a] = md[a]||{}; if(val==null) delete md[a][b]; else md[a][b]=val; }
   else { if(val==null) delete md[a]; else md[a]=val; }
+  const db = S.db; /* läget kan hinna bytas innan det sparas */
   clearTimeout(timers[m]); pendingM.add(m);
   timers[m] = setTimeout(()=>{
-    const data = JSON.parse(JSON.stringify(S.months[m]));
-    chains[m] = (chains[m]||Promise.resolve()).then(()=>write(S.db.doc('months/'+m).set(data))).catch(e=>toast('Kunde inte spara: '+(e.message||e.code))).finally(()=>{ if(!timers[m]||timers[m]._done) pendingM.delete(m); });
+    const data = JSON.parse(JSON.stringify(md));
+    chains[m] = (chains[m]||Promise.resolve()).then(()=>write(db.doc('months/'+m).set(data))).catch(e=>toast('Kunde inte spara: '+(e.message||e.code))).finally(()=>{ if(!timers[m]||timers[m]._done) pendingM.delete(m); });
     timers[m] = {_done:true};
   }, 600);
 }
 
 
 /* ---------- Utgifter ---------- */
-const recPath = (id,priv) => priv ? `users/${S.uid}/receipts/${id}` : 'receipts/'+id;
-const imgPath = (id,priv) => priv ? `users/${S.uid}/images/${id}` : 'images/'+id;
+const recPath = (id,priv,u) => priv ? `users/${u}/receipts/${id}` : 'receipts/'+id;
+const imgPath = (id,priv,u) => priv ? `users/${u}/images/${id}` : 'images/'+id;
 /* `old` är utgiften som den såg ut innan (null om den är ny). Okända fält på en gammal utgift följer med. */
 export async function saveExpense(e, old){
+  const db = S.db, u = S.uid;
   const id = old?.id || Date.now().toString(36)+uid(), priv = !SOLO && e.priv, wasPriv = !!old?.priv;
   const {id:_i, priv:_p, ...keep} = old||{};
   const doc = {total:null, imgId:null, payer:S.me?.name||'', createdAt:Date.now(), ...keep, store:e.store, date:e.date, month:e.date.slice(0,7), items:e.items, sum:Math.round(sum(e.items,i=>i.amount)*100)/100, updatedAt:Date.now()};
-  if(old && doc.imgId && priv!==wasPriv){ const d = await S.db.doc(imgPath(doc.imgId,wasPriv)).get(); if(d){ await write(S.db.doc(imgPath(doc.imgId,priv)).set(d)); write(S.db.doc(imgPath(doc.imgId,wasPriv)).delete()).catch(()=>{}); } }
-  await write(S.db.doc(recPath(id,priv)).set(doc));
-  if(old && priv!==wasPriv) write(S.db.doc(recPath(id,wasPriv)).delete()).catch(()=>{});
+  if(old && doc.imgId && priv!==wasPriv){ const d = await db.doc(imgPath(doc.imgId,wasPriv,u)).get(); if(d){ await write(db.doc(imgPath(doc.imgId,priv,u)).set(d)); write(db.doc(imgPath(doc.imgId,wasPriv,u)).delete()).catch(()=>{}); } }
+  await write(db.doc(recPath(id,priv,u)).set(doc));
+  if(old && priv!==wasPriv) write(db.doc(recPath(id,wasPriv,u)).delete()).catch(()=>{});
+  if(S.db!==db) return {id, priv, ...doc};
   S.secrets = S.secrets.filter(r=>r.id!==id); S.receipts = S.receipts.filter(r=>r.id!==id);
   (priv?S.secrets:S.receipts).push({id,...doc});
   if(priv||wasPriv) await syncTotals([doc.month, old?.month].filter(Boolean));
   return {id, priv, ...doc};
 }
 export async function deleteExpense(r){
-  await write(S.db.doc(recPath(r.id,r.priv)).delete());
+  const db = S.db, u = S.uid;
+  await write(db.doc(recPath(r.id,r.priv,u)).delete());
+  if(S.db!==db) return;
   S.secrets = S.secrets.filter(x=>x.id!==r.id); S.receipts = S.receipts.filter(x=>x.id!==r.id);
-  if(r.imgId) write(S.db.doc(imgPath(r.imgId,r.priv)).delete()).catch(()=>{});
+  if(r.imgId) write(db.doc(imgPath(r.imgId,r.priv,u)).delete()).catch(()=>{});
   if(r.priv) await syncTotals([r.month]);
 }
 export async function saveMe(patch){
@@ -99,12 +104,13 @@ export async function saveMe(patch){
 }
 async function syncTotals(months){
   if(!S.uid||!S.db) return;
+  const {db, uid, me, secrets, ptotals} = S;
   for(const m of new Set(months)){
-    const id = m+'_'+S.uid, ex = S.ptotals.find(t=>t.id===id);
-    const s = Math.round(sum(S.secrets.filter(r=>r.month===m),r=>r.sum));
+    const id = m+'_'+uid, ex = ptotals.find(t=>t.id===id);
+    const s = Math.round(sum(secrets.filter(r=>r.month===m),r=>r.sum));
     try{
-      if(S.me?.shareTotal && s>0){ if(!ex || ex.sum!==s || ex.name!==(S.me.name||'')) await write(S.db.doc('ptotal/'+id).set({month:m, uid:S.uid, name:S.me.name||'', sum:s})); }
-      else if(ex) await write(S.db.doc('ptotal/'+id).delete());
+      if(me?.shareTotal && s>0){ if(!ex || ex.sum!==s || ex.name!==(me.name||'')) await write(db.doc('ptotal/'+id).set({month:m, uid:uid, name:me.name||'', sum:s})); }
+      else if(ex) await write(db.doc('ptotal/'+id).delete());
     }catch(_){}
   }
 }
