@@ -1,0 +1,147 @@
+/* Data: läge, uträkningar och allt som sparas. Inget här ritar något; app.js skickar in `onChange`. */
+/* Appens namn och personer kommer från kassa.json (läggs in av build.mjs) */
+export const APP = __KASSA__;
+export const PEOPLE = APP.personer;
+export const SOLO = PEOPLE.length < 2;
+export const CATS = [
+  {id:'mat',name:'Mat',color:'#1f7a4d'},
+  {id:'godis',name:'Godis & läsk',color:'#e8833a'},
+  {id:'hushall',name:'Hushåll',color:'#2b6cb0'},
+  {id:'barn',name:'Barn',color:'#d9568b'},
+  {id:'klader',name:'Kläder',color:'#6b4aa0'},
+  {id:'sport',name:'Sport & fritid',color:'#1e9a8a'},
+  {id:'bil',name:'Bil',color:'#3c4650'},
+  {id:'restaurang',name:'Äta ute',color:'#e6b53c'},
+  {id:'halsa',name:'Apotek',color:'#c23b3b'},
+  {id:'hem',name:'Hem & trädgård',color:'#8a5a3c'},
+  {id:'elektronik',name:'Elektronik',color:'#3b4cc0'},
+  {id:'noje',name:'Nöje',color:'#9a3fa8'},
+  {id:'present',name:'Presenter',color:'#f09aae'},
+  {id:'djur',name:'Husdjur',color:'#b79a7c'},
+  {id:'ovrigt',name:'Övrigt',color:'#9aa3a0'}
+];
+export const CAT = Object.fromEntries(CATS.map(c=>[c.id,c]));
+const EMPTY_CFG = {startMonth:null, incomes:[], costs:[], savings:[], catBudgets:{}};
+
+export const store = { get:(k,d)=>{ try{ return localStorage.getItem(k)??d; }catch(_){ return d; } }, set:(k,v)=>{ try{ v==null?localStorage.removeItem(k):localStorage.setItem(k,v); }catch(_){ } } };
+export const num = v => { if(v===''||v==null) return null; const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.')); return isNaN(n)?null:n; };
+export const sum = (a,f=x=>x) => a.reduce((s,x)=>s+(Number(f(x))||0),0);
+const p2 = n => String(n).padStart(2,'0');
+export const today = () => { const d=new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); };
+export const nowYM = () => today().slice(0,7);
+export const shiftM = (m,k) => { let [y,mo]=m.split('-').map(Number); mo+=k; while(mo<1){mo+=12;y--} while(mo>12){mo-=12;y++} return y+'-'+p2(mo); };
+export const uid = () => Math.random().toString(36).slice(2,10);
+export const sleep = ms => new Promise(r=>setTimeout(r,ms));
+/* Skriv till databasen men vänta max ett par sekunder. Offline köas skrivningen och skickas när nätet är tillbaka. */
+export const write = p => Promise.race([p, sleep(2500)]);
+
+export const S = {db:null, auth:null, kind:null, user:null, uid:null, authReady:false, cfg:null, cfgSeen:false, months:{}, receipts:[], secrets:[], ptotals:[], me:null, month:nowYM(), dbErr:null, unsub:[]};
+export const cfg = () => S.cfg || EMPTY_CFG;
+let render = ()=>{}, toast = ()=>{};
+export const connect = o => { render=o.render; toast=o.toast; };
+
+export function calc(m){
+  const c = cfg(), md = S.months[m]||{};
+  const inc = c.incomes.map(i=>({...i, val: md.inc?.[i.id]!=null ? md.inc[i.id] : (i.monthly ? null : i.amount)}));
+  const costs = c.costs.map(x=>{ const has = md.var?.[x.id]!=null; return {...x, owner:x.owner||'Gemensamt', val: has? md.var[x.id] : x.amount, est: x.variable && !has}; });
+  const sav = c.savings.map(s=>({...s, done: !!md.sav?.[s.id]}));
+  const rec = [...S.receipts.filter(r=>r.month===m), ...S.secrets.filter(r=>r.month===m).map(r=>({...r, priv:true}))];
+  const byCat = {}; rec.forEach(r=>(r.items||[]).forEach(it=>{ const k=CAT[it.cat]?it.cat:'ovrigt'; byCat[k]=(byCat[k]||0)+(Number(it.amount)||0); }));
+  const others = S.ptotals.filter(t=>t.month===m && t.uid!==S.uid);
+  const income = sum(inc,i=>i.val), fixed = sum(costs,x=>x.val), savPlan = sum(sav,s=>s.amount);
+  const spent = sum(rec,r=>r.sum) + sum(others,t=>t.sum), live = income-fixed-savPlan;
+  return {md, inc, costs, sav, rec, byCat, others, income, fixed, savPlan, savDone:sum(sav.filter(s=>s.done),s=>s.amount), spent, live, left:live-spent, missingInc:inc.filter(i=>i.val==null), estCosts:costs.filter(x=>x.est)};
+}
+
+/* ---------- Månadsdata ---------- */
+const timers={}, chains={}, pendingM=new Set();
+export function setMonth(m, path, val){
+  const md = S.months[m] = JSON.parse(JSON.stringify(S.months[m]||{}));
+  const [a,b] = path.split('.');
+  if(b){ md[a] = md[a]||{}; if(val==null) delete md[a][b]; else md[a][b]=val; }
+  else { if(val==null) delete md[a]; else md[a]=val; }
+  clearTimeout(timers[m]); pendingM.add(m);
+  timers[m] = setTimeout(()=>{
+    const data = JSON.parse(JSON.stringify(S.months[m]));
+    chains[m] = (chains[m]||Promise.resolve()).then(()=>write(S.db.doc('months/'+m).set(data))).catch(e=>toast('Kunde inte spara: '+(e.message||e.code))).finally(()=>{ if(!timers[m]||timers[m]._done) pendingM.delete(m); });
+    timers[m] = {_done:true};
+  }, 600);
+}
+
+
+/* ---------- Utgifter ---------- */
+const recPath = (id,priv) => priv ? `users/${S.uid}/receipts/${id}` : 'receipts/'+id;
+const imgPath = (id,priv) => priv ? `users/${S.uid}/images/${id}` : 'images/'+id;
+/* `old` är utgiften som den såg ut innan (null om den är ny). Okända fält på en gammal utgift följer med. */
+export async function saveExpense(e, old){
+  const id = old?.id || Date.now().toString(36)+uid(), priv = !SOLO && e.priv, wasPriv = !!old?.priv;
+  const {id:_i, priv:_p, ...keep} = old||{};
+  const doc = {total:null, imgId:null, payer:S.me?.name||'', createdAt:Date.now(), ...keep, store:e.store, date:e.date, month:e.date.slice(0,7), items:e.items, sum:Math.round(sum(e.items,i=>i.amount)*100)/100, updatedAt:Date.now()};
+  if(old && doc.imgId && priv!==wasPriv){ const d = await S.db.doc(imgPath(doc.imgId,wasPriv)).get(); if(d){ await write(S.db.doc(imgPath(doc.imgId,priv)).set(d)); write(S.db.doc(imgPath(doc.imgId,wasPriv)).delete()).catch(()=>{}); } }
+  await write(S.db.doc(recPath(id,priv)).set(doc));
+  if(old && priv!==wasPriv) write(S.db.doc(recPath(id,wasPriv)).delete()).catch(()=>{});
+  S.secrets = S.secrets.filter(r=>r.id!==id); S.receipts = S.receipts.filter(r=>r.id!==id);
+  (priv?S.secrets:S.receipts).push({id,...doc});
+  if(priv||wasPriv) await syncTotals([doc.month, old?.month].filter(Boolean));
+  return {id, priv, ...doc};
+}
+export async function deleteExpense(r){
+  await write(S.db.doc(recPath(r.id,r.priv)).delete());
+  S.secrets = S.secrets.filter(x=>x.id!==r.id); S.receipts = S.receipts.filter(x=>x.id!==r.id);
+  if(r.imgId) write(S.db.doc(imgPath(r.imgId,r.priv)).delete()).catch(()=>{});
+  if(r.priv) await syncTotals([r.month]);
+}
+export async function saveMe(patch){
+  if(!S.uid||!S.db) return;
+  S.me = {...(S.me||{}), ...patch}; render();
+  try{ await write(S.db.doc(`users/${S.uid}/settings/me`).set(S.me)); await syncTotals([...S.secrets.map(r=>r.month), ...S.ptotals.filter(t=>t.uid===S.uid).map(t=>t.month)]); }
+  catch(_){ toast('Kunde inte spara inställningen'); }
+}
+async function syncTotals(months){
+  if(!S.uid||!S.db) return;
+  for(const m of new Set(months)){
+    const id = m+'_'+S.uid, ex = S.ptotals.find(t=>t.id===id);
+    const s = Math.round(sum(S.secrets.filter(r=>r.month===m),r=>r.sum));
+    try{
+      if(S.me?.shareTotal && s>0){ if(!ex || ex.sum!==s || ex.name!==(S.me.name||'')) await write(S.db.doc('ptotal/'+id).set({month:m, uid:S.uid, name:S.me.name||'', sum:s})); }
+      else if(ex) await write(S.db.doc('ptotal/'+id).delete());
+    }catch(_){}
+  }
+}
+
+
+export async function saveCfg(draft){
+  const d = JSON.parse(JSON.stringify(draft));
+  d.incomes.forEach(i=>{ i.name=i.name||'Inkomst'; }); d.costs=d.costs.filter(x=>x.name||x.amount); d.savings=d.savings.filter(x=>x.name||x.amount);
+  d.startMonth = d.startMonth || nowYM();
+  await write(S.db.doc('config/budget').set(d));
+}
+
+/* ---------- Säkerhetskopia ---------- */
+export const exportObj = () => ({format:'foffi-kassan-export', version:1, exportedAt:new Date().toISOString(), config:S.cfg, months:S.months, receipts:S.receipts});
+export function readImport(d){
+  if(d?.format!=='foffi-kassan-export') throw new Error('fel filformat');
+  return {config:d.config, months:d.months||{}, recs:(d.receipts||[]).filter(r=>r&&r.id&&r.month)};
+}
+export async function runImport({config, months, recs}){
+  const entries = Object.entries(months).map(([m,v])=>['months/'+m, v]);
+  if(config) entries.unshift(['config/budget', config]);
+  recs.forEach(({id, assetId, ...r})=>entries.push(['receipts/'+id, {...r, imgId:null, total:r.total??null, payer:r.payer||'', createdAt:r.createdAt||Date.now(), updatedAt:Date.now()}]));
+  await write(S.db.batchSet(entries));
+}
+
+/* ---------- Lyssna på databasen ---------- */
+export function stopListening(){ S.unsub.forEach(f=>{ try{f()}catch(_){} }); S.unsub=[]; }
+export function listen(){
+  stopListening();
+  const db=S.db, u=S.unsub;
+  S.cfgSeen=false; S.dbErr=null;
+  const timer = setTimeout(()=>{ if(!S.cfgSeen){ S.dbErr='Ingen kontakt med databasen. Kontrollera uppkopplingen.'; S.cfgSeen=true; render();} },10000);
+  const denied = e => e?.code==='permission-denied' ? 'Ditt konto har inte behörighet till kassan. Be '+APP.admin+' lägga till din e-post.' : null;
+  u.push(db.doc('config/budget').onSnapshot(s=>{ clearTimeout(timer); if(S.dbErr&&S.dbErr.startsWith('Datan')) S.dbErr=null; S.cfg = s.exists ? s.data() : null; S.cfgSeen=true; render(); }, e=>{ clearTimeout(timer); S.dbErr=denied(e)||('Kunde inte läsa budgeten ('+e.code+').'); S.cfgSeen=true; render(); }));
+  u.push(db.collection('months').onSnapshot(s=>{ const o={}; s.docs.forEach(d=>{ o[d.id]=d.data(); }); pendingM.forEach(m=>{ if(S.months[m]) o[m]=S.months[m]; }); S.months=o; render(); }, ()=>{}));
+  u.push(db.collection('receipts').onSnapshot(s=>{ S.receipts = s.docs.map(d=>({id:d.id,...d.data()})); render(); }, e=>{ S.dbErr=denied(e)||('Kunde inte läsa kvitton ('+e.code+').'); render(); }));
+  u.push(db.collection('ptotal').onSnapshot(s=>{ S.ptotals = s.docs.map(d=>({id:d.id,...d.data()})); render(); }, ()=>{}));
+  u.push(db.collection(`users/${S.uid}/receipts`).onSnapshot(s=>{ S.secrets = s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>d.month); render(); }, ()=>{}));
+  u.push(db.doc(`users/${S.uid}/settings/me`).onSnapshot(s=>{ if(s.exists) S.me = s.data(); render(); }, ()=>{}));
+}

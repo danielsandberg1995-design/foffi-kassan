@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>__NAMN__</title>
-<meta name="theme-color" content="#f3f3f0">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -14,19 +14,30 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
-<script>try{var t=localStorage.getItem('foffi.theme')||'auto';if(t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))document.body.classList.add('dark')}catch(e){}</script>
-<header><div class="hwrap">
-  <div class="brand">__NAMN__</div>
-  <div class="mswitch" id="mswitch"><button data-act="prev" aria-label="Föregående månad">‹</button><span id="mlabel"></span><button data-act="next" aria-label="Nästa månad">›</button></div>
-  <button class="gear" data-act="settings" aria-label="Inställningar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-</div></header>
-<main id="view"><div class="spinner"></div></main>
-<nav class="tabs" id="tabs"></nav>
-<div class="scrim hidden" id="scrim"><div class="sheet" id="sheet"></div></div>
-<input type="file" id="file" accept="image/*" hidden>
+<body data-view="wait">
+<div id="app">
+  <header id="top">
+    <button class="ib" data-act="prev" aria-label="Föregående månad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <span id="mlabel" aria-live="polite"></span>
+    <button class="ib" data-act="next" aria-label="Nästa månad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    <small id="sample" hidden>Påhittade siffror</small>
+    <button class="ib gear" data-act="settings" aria-label="Inställningar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+  </header>
+  <div id="banner" role="alert"></div>
+  <main>
+    <div id="pile"><div id="layers"></div><div id="left"></div></div>
+    <div id="plan"></div>
+    <div id="login"></div>
+  </main>
+  <nav aria-label="Huvudmeny">
+    <button data-tab="kassan">Kassan</button>
+    <button class="plus" data-act="add" aria-label="Ny utgift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button data-tab="planen">Planen</button>
+  </nav>
+</div>
+<div id="scrim"><div id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
 <input type="file" id="importfile" accept="application/json,.json" hidden>
-<div class="toast" id="toast"></div>
+<div id="toast" role="status"></div>
 <script src="config.js"></script>
 <script type="module" src="app.js"></script>
 </body>
