@@ -10,6 +10,8 @@ export function hittepa(uid, me){
     incomes:[...PEOPLE.map((n,i)=>({id:'lon'+i,name:'Lön '+n,monthly:true})), {id:'bb',name:'Barnbidrag',monthly:false,amount:1250}],
     costs:[cost('hyra','Hyra',9400),cost('el','El',900,undefined,true),cost('bredband','Bredband',399),cost('hem','Hemförsäkring',310),cost('billan','Billån',2350,a),cost('mobil1','Mobil',249,a),cost('studielan','Studielån',1480,b),cost('mobil2','Mobil',249,b)],
     savings:[{id:'buffert',name:'Buffert',amount:2500,setup:true},{id:'resa',name:'Resa',amount:1500,setup:true}], catBudgets:{mat:8000}};
+  const ins=Object.fromEntries([-4,-3,-2,-1].map((k,i)=>{ const date=shiftM(now,k)+'-26'; return ['i'+i,{amount:[4000,3000,3500,4000][i], date, at:Date.parse(date), who:PEOPLE[i%PEOPLE.length]}]; }));
+  out['config/sparmal'] = {name:'Resa till Grekland', target:32000, by:shiftM(now,6), entries:ins, createdAt:0};
   out[`users/${uid}/settings/me`] = {name:me||PEOPLE[0]};
   for(let k=-5;k<=0;k++){
     const m=shiftM(now,k), f=1+((k+5)*7%5-2)*.06;

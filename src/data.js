@@ -35,7 +35,7 @@ export const sleep = ms => new Promise(r=>setTimeout(r,ms));
 /* Skriv till databasen men vänta max ett par sekunder. Offline köas skrivningen och skickas när nätet är tillbaka. */
 export const write = p => Promise.race([p, sleep(2500)]);
 
-export const S = {db:null, auth:null, kind:null, user:null, uid:null, authReady:false, cfg:null, cfgSeen:false, months:{}, receipts:[], secrets:[], ptotals:[], me:null, month:nowYM(), dbErr:null, unsub:[]};
+export const S = {db:null, auth:null, kind:null, user:null, uid:null, authReady:false, cfg:null, cfgSeen:false, months:{}, receipts:[], secrets:[], ptotals:[], me:null, goal:null, goalSeen:false, month:nowYM(), dbErr:null, unsub:[]};
 export const cfg = () => S.cfg || EMPTY_CFG;
 let render = ()=>{}, toast = ()=>{};
 export const connect = o => { render=o.render; toast=o.toast; };
@@ -123,15 +123,33 @@ export async function saveCfg(draft){
   await write(S.db.doc('config/budget').set(d));
 }
 
+/* ---------- Sparmål ---------- */
+/* Ett gemensamt mål i config/sparmal. Varje insättning har en egen nyckel och sparas med merge,
+   så att två telefoner kan lägga in samtidigt. En borttagen insättning är null. */
+const goalDoc = () => S.db.doc('config/sparmal');
+export function goalCalc(){
+  const g=S.goal; if(!g?.target) return null;
+  const log=Object.entries(g.entries||{}).filter(([,e])=>e).map(([id,e])=>({id,...e})).sort((a,b)=>b.at-a.at);
+  const saved=Math.round(sum(log,e=>e.amount)*100)/100, left=Math.max(0,g.target-saved);
+  const [y,m]=(g.by||'').split('-').map(Number), [ny,nm]=nowYM().split('-').map(Number), months=g.by?(y-ny)*12+m-nm:null;
+  return {...g, log, saved, left, months, perMonth: left&&months>0 ? Math.ceil(left/months) : null};
+}
+export const saveGoal = ({name,target,by}) => write(S.goal ? goalDoc().merge({name,target,by}) : goalDoc().set({name,target,by,entries:{},createdAt:Date.now()}));
+export const restoreGoal = g => write(goalDoc().set(g));
+export const deleteGoal = () => write(goalDoc().delete());
+export async function addToGoal(amount){ const id=Date.now().toString(36)+uid(); await write(goalDoc().merge({entries:{[id]:{amount, date:today(), at:Date.now(), who:S.me?.name||''}}})); return id; }
+export const setGoalEntry = (id, e) => write(goalDoc().merge({entries:{[id]:e}}));
+
 /* ---------- Säkerhetskopia ---------- */
-export const exportObj = () => ({format:'foffi-kassan-export', version:1, exportedAt:new Date().toISOString(), config:S.cfg, months:S.months, receipts:S.receipts});
+export const exportObj = () => ({format:'foffi-kassan-export', version:1, exportedAt:new Date().toISOString(), config:S.cfg, months:S.months, receipts:S.receipts, goal:S.goal});
 export function readImport(d){
   if(d?.format!=='foffi-kassan-export') throw new Error('fel filformat');
-  return {config:d.config, months:d.months||{}, recs:(d.receipts||[]).filter(r=>r&&r.id&&r.month)};
+  return {config:d.config, months:d.months||{}, goal:d.goal?.target?d.goal:null, recs:(d.receipts||[]).filter(r=>r&&r.id&&r.month)};
 }
-export async function runImport({config, months, recs}){
+export async function runImport({config, months, recs, goal}){
   const entries = Object.entries(months).map(([m,v])=>['months/'+m, v]);
   if(config) entries.unshift(['config/budget', config]);
+  if(goal) entries.push(['config/sparmal', goal]);
   recs.forEach(({id, assetId, ...r})=>entries.push(['receipts/'+id, {...r, imgId:null, total:r.total??null, payer:r.payer||'', createdAt:r.createdAt||Date.now(), updatedAt:Date.now()}]));
   await write(S.db.batchSet(entries));
 }
@@ -145,6 +163,7 @@ export function listen(){
   const timer = setTimeout(()=>{ if(!S.cfgSeen){ S.dbErr='Ingen kontakt med databasen. Kontrollera uppkopplingen.'; S.cfgSeen=true; render();} },10000);
   const denied = e => e?.code==='permission-denied' ? 'Ditt konto har inte behörighet till kassan. Be '+APP.admin+' lägga till din e-post.' : null;
   u.push(db.doc('config/budget').onSnapshot(s=>{ clearTimeout(timer); if(S.dbErr&&S.dbErr.startsWith('Datan')) S.dbErr=null; S.cfg = s.exists ? s.data() : null; S.cfgSeen=true; render(); }, e=>{ clearTimeout(timer); S.dbErr=denied(e)||('Kunde inte läsa budgeten ('+e.code+').'); S.cfgSeen=true; render(); }));
+  u.push(db.doc('config/sparmal').onSnapshot(s=>{ S.goal = s.exists ? s.data() : null; S.goalSeen=true; render(); }, ()=>{}));
   u.push(db.collection('months').onSnapshot(s=>{ const o={}; s.docs.forEach(d=>{ o[d.id]=d.data(); }); pendingM.forEach(m=>{ if(S.months[m]) o[m]=S.months[m]; }); S.months=o; render(); }, ()=>{}));
   u.push(db.collection('receipts').onSnapshot(s=>{ S.receipts = s.docs.map(d=>({id:d.id,...d.data()})); render(); }, e=>{ S.dbErr=denied(e)||('Kunde inte läsa kvitton ('+e.code+').'); render(); }));
   u.push(db.collection('ptotal').onSnapshot(s=>{ S.ptotals = s.docs.map(d=>({id:d.id,...d.data()})); render(); }, ()=>{}));

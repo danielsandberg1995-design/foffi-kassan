@@ -1,6 +1,6 @@
 /* Datalager: Firebase (riktig drift) eller demo (lokalt i webbläsaren, för test).
    Båda exponerar samma lilla API som appen använder:
-     db.doc(path).set(data) / .delete() / .get() / .onSnapshot(cb, err)
+     db.doc(path).set(data) / .merge(data) / .delete() / .get() / .onSnapshot(cb, err)
      db.collection(path).doc(id) / .onSnapshot(cb, err)
      auth: onChange(cb), signIn(email, pw), reset(email), signOut()
 */
@@ -23,6 +23,7 @@ export async function createFirebase(config) {
   const db = {
     doc: (p) => ({
       set: (d) => F.setDoc(F.doc(fs, p), d),
+      merge: (d) => F.setDoc(F.doc(fs, p), d, { merge: true }),
       delete: () => F.deleteDoc(F.doc(fs, p)),
       get: async () => { const s = await F.getDoc(F.doc(fs, p)); return s.exists() ? s.data() : null; },
       onSnapshot: (cb, err) => F.onSnapshot(F.doc(fs, p), (s) => cb({ exists: s.exists(), data: () => s.data(), metadata: s.metadata }), err),
@@ -59,10 +60,13 @@ export function createDemo(who, seed, keep = true) {
   const save = () => { if (keep) try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} subs.forEach((f) => f()); };
   if (keep) window.addEventListener('storage', (e) => { if (e.key === KEY) { data = load(); subs.forEach((f) => f()); } });
   const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
+  const isMap = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  const mix = (a, b) => { const o = { ...(a || {}) }; for (const k in b) o[k] = isMap(b[k]) ? mix(isMap(o[k]) ? o[k] : {}, b[k]) : b[k]; return o; };
   const sub = (fn) => { subs.add(fn); setTimeout(() => subs.has(fn) && fn(), 0); return () => subs.delete(fn); };
   const db = {
     doc: (p) => ({
       set: async (d) => { data[p] = clone(d); save(); },
+      merge: async (d) => { data[p] = mix(data[p], clone(d)); save(); },
       delete: async () => { delete data[p]; save(); },
       get: async () => clone(data[p]) ?? null,
       onSnapshot: (cb) => sub(() => cb({ exists: p in data, data: () => clone(data[p]), metadata: { fromCache: false } })),

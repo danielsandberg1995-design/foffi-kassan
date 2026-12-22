@@ -1,9 +1,10 @@
 import { createFirebase, createDemo } from './store.js';
 import { hittepa } from './hittepa.js';
-import { APP, PEOPLE, SOLO, CATS, CAT, S, cfg, calc, store, num, sum, today, nowYM, shiftM, uid, sleep, write, connect, setMonth, saveExpense, deleteExpense, saveMe, saveCfg, exportObj, readImport, runImport, listen, stopListening } from './data.js';
+import { APP, PEOPLE, SOLO, CATS, CAT, S, cfg, calc, store, num, sum, today, nowYM, shiftM, uid, sleep, write, connect, setMonth, saveExpense, deleteExpense, saveMe, saveCfg, goalCalc, saveGoal, restoreGoal, deleteGoal, addToGoal, setGoalEntry, exportObj, readImport, runImport, listen, stopListening } from './data.js';
 
 /* Kassan visar månadens pengar som en enda hög: utgifterna är färgade lager uppifrån, det tomma under är det som är kvar.
-   Planen är uträkningen bakom: inkomster minus räkningar minus sparande. */
+   Planen är uträkningen bakom: inkomster minus räkningar minus sparande.
+   Målet är tvärtom mot högen: sidan fylls nerifrån ju närmare sparmålet man kommer. */
 
 /* ---------- Hjälpare ---------- */
 const $ = s=>document.querySelector(s);
@@ -63,11 +64,11 @@ function render(){
   document.body.dataset.view = !S.authReady || S.user&&!S.cfgSeen ? 'wait' : !S.user ? 'login' : U.tab;
   if(S.authReady && !S.user) drawLogin();
   if(!inne) return;
-  $('#mlabel').textContent = cap(mLabel(S.month));
+  $('#mlabel').textContent = U.tab==='malet' ? 'Sparmål' : cap(mLabel(S.month));
   document.querySelectorAll('nav [data-tab]').forEach(b=>b.setAttribute('aria-current', b.dataset.tab===U.tab?'page':'false'));
   $('#banner').innerHTML = S.dbErr ? esc(S.dbErr) : '';
-  if(U.tab==='kassan') drawPile(); else drawPlan();
-  if(U.sheet && U.sheet!=='add') drawSheet();
+  if(U.tab==='kassan') drawPile(); else if(U.tab==='malet') drawGoal(); else drawPlan();
+  if(U.sheet && !FORMS.has(U.sheet)) drawSheet();
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{ if(waiting) render(); },0));
 
@@ -193,7 +194,56 @@ function drawEdit(){
     <div class="savebar"><button class="btn" data-act="savecfg">Spara planen</button><button class="btn quiet" data-act="cancelcfg">Avbryt</button></div>`;
 }
 
+/* ---------- Målet: sparmålet ---------- */
+/* Innehållet ritas två gånger, mörkt på bakgrunden och ljust på fyllningen. Fyllningen klipps vid rätt höjd,
+   så att texten byter färg precis där nivån går. Bara det undre lagret går att trycka på. */
+function drawGoal(){
+  const g=goalCalc(), el=$('#goal'); let top='', acts='';
+  if(!S.goalSeen){ el.replaceChildren(); return; }
+  if(!el.firstChild) el.innerHTML='<div class="gl"></div><div class="gl fill" aria-hidden="true" inert></div>';
+  if(!g){ top='<h1 class="ask">Vad sparar ni till?</h1><p>Sätt ett mål och fyll på när ni lagt undan pengar.</p>'; acts='<button class="btn" data-act="editgoal">Sätt ett mål</button>'; }
+  else {
+    const t = !g.left ? 'Ni är i mål!' : g.perMonth ? `${kr(g.perMonth)} i månaden, så är ni i mål i ${esc(mLabel(g.by))}` : `${kr(g.left)} kvar`;
+    top=`<h2>${esc(g.name)}</h2><p class="num">${tal(g.saved)}<small>kr</small></p><p>av ${kr(g.target)}</p><p>${t}</p>`;
+    acts=`<button class="btn" data-act="deposit">Lägg in pengar</button><div>${g.log.length?'<button class="link" data-act="goallog">Insättningar</button>':''}<button class="link" data-act="editgoal">Ändra målet</button></div>`;
+  }
+  const html=`<div>${top}</div><div class="gacts">${acts}</div>`;
+  for(const l of el.children) if(l.dataset.h!==html){ l.dataset.h=html; l.innerHTML=html; }
+  el.lastChild.offsetHeight;
+  el.lastChild.style.setProperty('--p', (g?Math.max(0,Math.min(1,g.saved/g.target))*100:0)+'%');
+}
+function drawGoalForm(){
+  const g=S.goal;
+  $('#sheet').innerHTML=head(g?'Ändra målet':'Nytt sparmål')+`<form id="goalform">
+    <label for="g-name">Vad sparar ni till?</label><input id="g-name" required maxlength="40" autocomplete="off" value="${esc(g?.name)}">
+    <label for="g-target">Hur mycket behövs?</label><input id="g-target" required inputmode="decimal" autocomplete="off" placeholder="kr" value="${g?.target??''}">
+    <label for="g-by">Klart till <small>valfritt</small></label><input id="g-by" type="month" min="${shiftM(nowYM(),1)}" placeholder="ÅÅÅÅ-MM" value="${esc(g?.by)}">
+    <p class="bad" role="alert" id="g-err"></p><button class="btn">Spara</button></form>${g?'<button class="link bad" data-act="delgoal">Ta bort målet</button>':''}`;
+}
+function drawDeposit(){
+  $('#sheet').innerHTML=head('Lägg in pengar')+`<form id="depform"><div class="seg"><button type="button" data-out="0" aria-pressed="true">Lägg in</button><button type="button" data-out="1" aria-pressed="false">Ta ut</button></div>
+    <label for="d-amt">Belopp</label><input id="d-amt" required inputmode="decimal" autocomplete="off" placeholder="kr">
+    <p class="bad" role="alert" id="d-err"></p><button class="btn">Spara</button></form>`;
+}
+const failed = e => toast('Kunde inte spara: '+(e.message||e.code));
+async function submitGoal(){
+  const name=$('#g-name').value.trim(), target=num($('#g-target').value), by=$('#g-by').value.trim()||null;
+  const err = !name ? 'Skriv vad ni sparar till.' : !(target>0) ? 'Skriv ett belopp över noll.' : by&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(by) ? 'Skriv månaden som ÅÅÅÅ-MM.' : '';
+  if(err){ $('#g-err').textContent=err; return; }
+  closeSheet();
+  try{ await saveGoal({name,target,by}); }catch(e){ failed(e); }
+}
+async function submitDeposit(){
+  const v=num($('#d-amt').value), out=$('[data-out="1"]').getAttribute('aria-pressed')==='true', g=goalCalc();
+  const err = !(v>0) ? 'Skriv ett belopp över noll.' : out&&v>(g?.saved||0) ? `Det finns ${kr(g?.saved||0)} att ta ut.` : '';
+  if(err){ $('#d-err').textContent=err; return; }
+  closeSheet(); if(!g) return;
+  try{ const id=await addToGoal(out?-v:v); toast(`${kr(v)} ${out?'uttaget':'inlagt'}`, ()=>setGoalEntry(id,null).catch(failed)); }catch(e){ failed(e); }
+}
+
 /* ---------- Ark ---------- */
+/* Ark med inmatning ritas inte om när ny data kommer, då försvinner det man skrivit */
+const FORMS = new Set(['add','goal','deposit']);
 let backTo=null;
 function openSheet(k){ if(!U.sheet) backTo=document.activeElement; U.sheet=k; $('#scrim').classList.add('on'); drawSheet(); $('#sheet').scrollTop=0; $('#sheet').focus({preventScroll:true}); }
 function closeSheet(){ U.sheet=null; $('#scrim').classList.remove('on'); $('#sheet').style.cssText=''; backTo?.isConnected && backTo.focus({preventScroll:true}); render(); }
@@ -202,7 +252,10 @@ function drawSheet(){
   const k=U.sheet, el=$('#sheet'); el.className='';
   if(k==='add') return drawAdd();
   if(k==='settings') return drawSettings();
-  if(k==='confirm'){ const x=U.imp; el.innerHTML=head('Läs in filen?')+`<p>${x.config?'Planen, ':''}${Object.keys(x.months).length} månader och ${x.recs.length} utgifter. Det som redan finns med samma namn skrivs över.</p><button class="btn" data-act="doimport">Läs in</button>`; return; }
+  if(k==='goal') return drawGoalForm();
+  if(k==='deposit') return drawDeposit();
+  if(k==='goallog'){ const g=goalCalc(); el.innerHTML=head('Insättningar',`<b>${kr(g?.saved||0)}</b>`)+(g?.log.length?'':'<p>Inget här längre.</p>')+(g?.log||[]).map(e=>`<div class="rec"><span>${esc(cap(dLabel(e.date)))}${e.who&&!SOLO?`<small>${esc(e.who)}</small>`:''}</span><b>${tal(e.amount)}</b><button class="ib" data-delins="${esc(e.id)}" aria-label="Ta bort ${kr(e.amount)}">${IC.x}</button></div>`).join(''); return; }
+  if(k==='confirm'){ const x=U.imp; el.innerHTML=head('Läs in filen?')+`<p>${x.config?'Planen, ':''}${x.goal?'sparmålet, ':''}${Object.keys(x.months).length} månader och ${x.recs.length} utgifter. Det som redan finns med samma namn skrivs över.</p><button class="btn" data-act="doimport">Läs in</button>`; return; }
   /* En kategori, eller alla utgifter */
   const c=calc(S.month), cat=CAT[k], other=c.others.find(t=>'p-'+t.uid===k);
   if(other){ el.innerHTML=head(`${esc(other.name)}, privat`,`<b>${kr(other.sum)}</b>`)+'<p>Bara summan delas, inte vad eller var.</p>'; return; }
@@ -351,6 +404,8 @@ const ACT = {
   savecfg:async()=>{ try{ await saveCfg(U.edit); toast('Planen är sparad'); go('planen'); }catch(e){ toast('Kunde inte spara: '+(e.message||e.code)); } },
   logout:async()=>{ closeSheet(); await S.auth.signOut(); },
   forgot:async()=>{ const m=$('#lemail').value.trim(); U.err=U.msg=null; if(!m) U.err='Skriv in din e-post först.'; else try{ await S.auth.reset(m); U.msg=`Om kontot finns har ett mejl skickats till ${m} med en länk för nytt lösenord.`; }catch(e){ U.err='Kunde inte skicka mejlet ('+(e.code||e.message)+').'; } render(); },
+  editgoal:()=>{ openSheet('goal'); if(!S.goal) $('#g-name').focus(); }, deposit:()=>{ openSheet('deposit'); $('#d-amt').focus(); }, goallog:()=>openSheet('goallog'),
+  delgoal:async()=>{ const g=S.goal; closeSheet(); try{ await deleteGoal(); toast('Målet är borttaget', ()=>restoreGoal(g).catch(failed)); }catch(e){ failed(e); } },
   export:()=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(exportObj(),null,1)],{type:'application/json'})); a.download=APP.namn.toLowerCase().replace(/[^a-z0-9åäö]+/g,'-')+'-'+today()+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); },
   import:()=>$('#importfile').click(),
   doimport:async()=>{ const x=U.imp; U.imp=null; closeSheet(); try{ await runImport(x); shown.month=null; toast(`Inläst: ${x.recs.length} utgifter`); render(); }catch(e){ toast('Kunde inte läsa in: '+(e.message||e.code)); } },
@@ -366,6 +421,8 @@ document.addEventListener('click', e=>{
   else if(d.rec){ const p=S.secrets.find(r=>r.id===d.rec), r=p?{...p,priv:true}:S.receipts.find(r=>r.id===d.rec); if(r) openAdd(r); }
   else if(d.tab){ if(d.tab==='kassan') shown.month=null; go(d.tab); }
   else if(d.open){ U.open[d.open]=t.getAttribute('aria-expanded')!=='true'; render(); $(`[data-open="${d.open}"]`)?.focus({preventScroll:true}); }
+  else if(d.out) document.querySelectorAll('[data-out]').forEach(b=>b.setAttribute('aria-pressed',b===t));
+  else if(d.delins){ const e=S.goal?.entries?.[d.delins]; if(e) setGoalEntry(d.delins,null).then(()=>toast('Insättningen är borttagen', ()=>setGoalEntry(d.delins,e).catch(failed)), failed); }
   else if(d.iam) saveMe({name:d.iam});
   else if(d.pref){ const [k,v]=d.pref.split(':'); store.set('foffi.'+k,v); applyTheme(); render(); }
   else if(d.del){ const [a,k]=d.del.split('.'); U.edit[a].splice(+k,1); drawEdit(); }
@@ -382,7 +439,10 @@ document.addEventListener('input', e=>{
   else if(d.hide!=null){ store.set('foffi.hide', t.checked?'1':'0'); pickDb(); }
 });
 document.addEventListener('submit', async e=>{
-  e.preventDefault(); if(e.target.id!=='loginform') return;
+  e.preventDefault();
+  if(e.target.id==='goalform') return submitGoal();
+  if(e.target.id==='depform') return submitDeposit();
+  if(e.target.id!=='loginform') return;
   U.err=U.msg=null; const b=e.target.querySelector('.btn'); b.disabled=true; b.textContent='Loggar in…';
   try{ await S.auth.signIn($('#lemail').value.trim(), $('#lpw').value); }
   catch(x){ U.err=/invalid|wrong|not-found|credential/.test(x.code||'')?'Fel e-post eller lösenord.':x.code==='auth/too-many-requests'?'För många försök. Vänta en stund.':'Kunde inte logga in ('+(x.code||x.message)+').'; $('#login').dataset.k=''; render(); }
@@ -407,7 +467,7 @@ function pickDb(){
   toastUndo=null; $('#toast').classList.remove('on'); E=null; U.edit=null; waiting=false; shown.month=null;
   S.uid = f?'hittepa':u?.uid||null;
   S.db = f?createDemo('hittepa', hittepa(S.uid,name), false).db:realDb;
-  Object.assign(S,{me:null, secrets:[], cfg:null, cfgSeen:false, months:{}, receipts:[], ptotals:[]});
+  Object.assign(S,{me:null, secrets:[], cfg:null, cfgSeen:false, months:{}, receipts:[], ptotals:[], goal:null, goalSeen:false});
   if(f && (S.month>nowYM() || S.month<shiftM(nowYM(),-5))) S.month=nowYM();
   $('#sample').hidden = !f && S.kind!=='demo';
   if(u) listen(); else stopListening();
